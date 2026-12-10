@@ -1,0 +1,459 @@
+/* v0.18.0 feature chrome: CSS for the Replay Theater, Time Attack, Statistics,
+ * Achievements, Rankings and the small floating bars. Written with the same
+ * chunky pixel-panel look as the game, but with its own prefix (wr) so the
+ * original styles are untouched. */
+
+:root {
+  --wr-ink: #2b1d3c;
+  --wr-panel: #2f2440;
+  --wr-panel-2: #3b2e52;
+  --wr-panel-3: #4a3a66;
+  --wr-line: #6a5588;
+  --wr-paper: #f6ead2;
+  --wr-dim: #c8b8dd;
+  --wr-gold: #ffd65a;
+  --wr-green: #8ee55a;
+  --wr-red: #ff5a6e;
+  --wr-blue: #4aa8ff;
+  --wr-teal: #4be0c0;
+}
+
+body.wrModal { overflow: hidden; }
+
+/* ---- overlay shell ------------------------------------------------------- */
+.wrOv {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
+  background: rgba(17, 10, 28, 0.72);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+.wrOv.show { display: flex; }
+
+.wrPanel {
+  width: min(980px, 100%);
+  max-height: min(88vh, 900px);
+  display: flex;
+  flex-direction: column;
+  background: var(--wr-panel);
+  color: var(--wr-paper);
+  border: 3px solid var(--wr-ink);
+  border-radius: 14px;
+  box-shadow: 0 10px 0 rgba(0, 0, 0, 0.35), 0 0 0 3px rgba(255, 255, 255, 0.06) inset;
+  overflow: hidden;
+  animation: wrPop 0.18s ease-out;
+}
+@keyframes wrPop { from { transform: scale(0.97) translateY(6px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .wrPanel { animation: none; } }
+
+.wrHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: linear-gradient(180deg, var(--wr-panel-3), var(--wr-panel-2));
+  border-bottom: 2px solid var(--wr-ink);
+}
+.wrTitle { flex: 1; margin: 0; font-size: 20px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--wr-gold); }
+.wrClose {
+  border: 2px solid var(--wr-ink);
+  background: var(--wr-panel);
+  color: var(--wr-paper);
+  width: 38px; height: 38px;
+  border-radius: 10px;
+  font-size: 18px;
+  cursor: pointer;
+  line-height: 1;
+}
+.wrClose:hover { background: var(--wr-red); color: #fff; }
+
+.wrBody {
+  padding: 14px 16px 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ---- common bits --------------------------------------------------------- */
+.wrHelp { margin: 0; color: var(--wr-dim); font-size: 13.5px; line-height: 1.5; }
+.wrMeta { margin: 0; color: var(--wr-dim); font-size: 12.5px; }
+.wrNote { opacity: 0.85; }
+.wrSub { margin: 8px 0 0; font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--wr-gold); }
+.wrEyebrow { font-size: 11px; letter-spacing: 0.18em; color: var(--wr-teal); text-transform: uppercase; }
+.wrEmpty {
+  padding: 22px 14px;
+  text-align: center;
+  color: var(--wr-dim);
+  border: 2px dashed var(--wr-line);
+  border-radius: 12px;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.wrRow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.wrCenter { justify-content: center; }
+.wrBetween { justify-content: space-between; }
+.wrToolbar { margin-top: -2px; }
+.wrFoot { margin-top: 6px; padding-top: 10px; border-top: 2px solid rgba(255, 255, 255, 0.08); }
+
+.wrBtn {
+  appearance: none;
+  border: 2px solid var(--wr-ink);
+  background: var(--wr-panel-3);
+  color: var(--wr-paper);
+  padding: 8px 13px;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3);
+  transition: transform 0.06s ease, background 0.12s ease;
+}
+.wrBtn:hover { background: #5a477a; }
+.wrBtn:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
+.wrBtn:disabled { opacity: 0.5; cursor: default; }
+.wrBtn.wrPrimary { background: var(--wr-green); color: #173310; }
+.wrBtn.wrPrimary:hover { background: #a4f06f; }
+.wrBtn.wrDanger { background: transparent; border-color: var(--wr-red); color: var(--wr-red); box-shadow: none; }
+.wrBtn.wrDanger:hover { background: var(--wr-red); color: #fff; }
+
+/* ---- tabs & segmented controls ------------------------------------------- */
+.wrTabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.wrTabsWrap { gap: 5px; }
+.wrTab {
+  border: 2px solid var(--wr-ink);
+  background: var(--wr-panel-2);
+  color: var(--wr-dim);
+  padding: 7px 11px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.wrTab.on { background: var(--wr-gold); color: #3a2a06; }
+.wrSeg { display: inline-flex; border: 2px solid var(--wr-ink); border-radius: 9px; overflow: hidden; }
+.wrSegBtn {
+  border: 0;
+  border-right: 2px solid var(--wr-ink);
+  background: var(--wr-panel-2);
+  color: var(--wr-dim);
+  padding: 7px 11px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.wrSegBtn:last-child { border-right: 0; }
+.wrSegBtn.on { background: var(--wr-teal); color: #0c2a24; }
+.wrFilters { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; }
+
+/* ---- replay cards -------------------------------------------------------- */
+.wrList { display: flex; flex-direction: column; gap: 8px; }
+.wrCard {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--wr-panel-2);
+  border: 2px solid var(--wr-ink);
+  border-radius: 11px;
+}
+.wrCardMain { flex: 1; min-width: 0; }
+.wrCardTitle { font-weight: 700; font-size: 14px; }
+.wrCard .wrRow { flex: 0 0 auto; }
+
+/* ---- replay playback bar ------------------------------------------------- */
+.wrReplayBar {
+  position: fixed;
+  left: 50%;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  transform: translate(-50%, 130%);
+  z-index: 8500;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: rgba(24, 15, 36, 0.92);
+  border: 2px solid var(--wr-gold);
+  border-radius: 12px;
+  color: var(--wr-paper);
+  transition: transform 0.22s ease;
+  max-width: min(560px, calc(100vw - 20px));
+}
+.wrReplayBar.show { transform: translate(-50%, 0); }
+.wrBarLabel { font-size: 11.5px; letter-spacing: 0.08em; font-weight: 700; color: var(--wr-gold); white-space: nowrap; }
+.wrBarTrack { flex: 1; min-width: 90px; height: 8px; background: rgba(255, 255, 255, 0.14); border-radius: 6px; overflow: hidden; }
+.wrBarTrack i { display: block; height: 100%; width: 0; background: var(--wr-gold); }
+
+/* ---- time attack --------------------------------------------------------- */
+.wrTaBar {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translate(-50%, -160%);
+  z-index: 8500;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px 7px 13px;
+  background: rgba(24, 15, 36, 0.92);
+  border: 2px solid var(--wr-teal);
+  border-radius: 12px;
+  color: var(--wr-paper);
+  transition: transform 0.2s ease;
+}
+.wrTaBar.show { transform: translate(-50%, 0); }
+.wrTaLabel { font-size: 11px; letter-spacing: 0.1em; font-weight: 700; color: var(--wr-teal); white-space: nowrap; }
+.wrTaTime { font-variant-numeric: tabular-nums; font-weight: 800; font-size: 17px; min-width: 82px; text-align: right; }
+.wrTaQuit {
+  border: 2px solid var(--wr-ink);
+  background: var(--wr-panel-2);
+  color: var(--wr-paper);
+  width: 30px; height: 30px;
+  border-radius: 8px;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.wrGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.wrLevel {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  padding: 10px 11px;
+  background: var(--wr-panel-2);
+  border: 2px solid var(--wr-ink);
+  border-radius: 10px;
+  color: var(--wr-paper);
+  font: inherit;
+  cursor: pointer;
+}
+.wrLevel:hover { background: var(--wr-panel-3); }
+.wrLevel b { color: var(--wr-gold); font-size: 12px; letter-spacing: 0.06em; }
+.wrLevel span { font-size: 13px; font-weight: 600; }
+.wrLevel small { color: var(--wr-dim); font-size: 11.5px; }
+.wrLevel.wrLocked { opacity: 0.5; cursor: default; }
+.wrFull {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px;
+  background: linear-gradient(140deg, #3b2e52, #2f2440);
+  border: 2px solid var(--wr-teal);
+  border-radius: 12px;
+}
+.wrFull p { margin: 4px 0 0; color: var(--wr-dim); font-size: 12.5px; max-width: 52ch; line-height: 1.5; }
+.wrFullSide { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.wrFullSide span { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--wr-teal); }
+
+.wrRecent, .wrRecords { display: flex; flex-direction: column; gap: 6px; }
+.wrRecentRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: var(--wr-panel-2);
+  border: 2px solid var(--wr-ink);
+  border-radius: 9px;
+  font-size: 13px;
+  text-align: left;
+  color: var(--wr-paper);
+  font-family: inherit;
+  width: 100%;
+}
+.wrRecentRow span { flex: 1; }
+.wrRecentRow b { font-variant-numeric: tabular-nums; }
+.wrRecentRow small { color: var(--wr-dim); font-size: 11.5px; }
+.wrClickable { cursor: pointer; }
+.wrClickable:hover { background: var(--wr-panel-3); }
+.wrRecordFull { border-color: var(--wr-gold); }
+
+.wrResult {
+  padding: 16px;
+  text-align: center;
+  background: radial-gradient(circle at 50% 0%, rgba(75, 224, 192, 0.16), transparent 70%), var(--wr-panel-2);
+  border: 2px solid var(--wr-teal);
+  border-radius: 13px;
+}
+.wrResult.wrPB { border-color: var(--wr-gold); }
+.wrResultTitle { font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--wr-gold); }
+.wrResultTime { font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; margin: 4px 0; }
+.wrResult .wrRow { justify-content: center; margin-top: 10px; }
+
+/* ---- statistics ---------------------------------------------------------- */
+.wrStatsHero, .wrAchHero {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px;
+  background: linear-gradient(140deg, #3b2e52, #2f2440);
+  border: 2px solid var(--wr-ink);
+  border-radius: 12px;
+}
+.wrStatsHero h3, .wrAchHero h3 { margin: 3px 0 4px; font-size: 22px; }
+.wrScoreBig { text-align: right; min-width: 130px; }
+.wrScoreBig b { display: block; font-size: 34px; color: var(--wr-gold); font-variant-numeric: tabular-nums; line-height: 1; }
+.wrScoreBig small { color: var(--wr-dim); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; }
+.wrProgress { width: 100%; height: 10px; background: rgba(255, 255, 255, 0.12); border-radius: 8px; overflow: hidden; margin-top: 8px; }
+.wrProgress i { display: block; height: 100%; background: linear-gradient(90deg, var(--wr-teal), var(--wr-green)); }
+
+.wrTiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.wrTilesSmall { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+.wrTile {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 10px 11px;
+  background: var(--wr-panel-2);
+  border: 2px solid var(--wr-ink);
+  border-radius: 9px;
+}
+.wrTile span { color: var(--wr-dim); font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; }
+.wrTile b { font-size: 19px; font-variant-numeric: tabular-nums; }
+.wrTile small { color: var(--wr-dim); font-size: 11px; }
+
+/* ---- achievements -------------------------------------------------------- */
+.wrAchProgress { margin-top: 0; }
+.wrAchGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.wrAch {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 11px;
+  background: var(--wr-panel-2);
+  border: 2px solid var(--wr-ink);
+  border-radius: 10px;
+  opacity: 0.72;
+}
+.wrAch.done { opacity: 1; border-color: var(--wr-gold); background: linear-gradient(140deg, rgba(255, 214, 90, 0.1), var(--wr-panel-2)); }
+.wrAchIcon { font-size: 22px; line-height: 1; }
+.wrAch b { font-size: 13.5px; }
+.wrAch p { margin: 2px 0 4px; color: var(--wr-dim); font-size: 12px; line-height: 1.4; }
+.wrAch small { font-size: 11px; color: var(--wr-teal); }
+.wrAch:not(.done) small { color: var(--wr-dim); }
+
+/* ---- rankings ------------------------------------------------------------ */
+.wrRankHero {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px;
+  background: linear-gradient(140deg, #3b2e52, #2f2440);
+  border: 2px solid var(--wr-gold);
+  border-radius: 12px;
+}
+.wrRankHero h3 { margin: 3px 0; font-size: 30px; color: var(--wr-gold); font-variant-numeric: tabular-nums; }
+.wrNetPill {
+  padding: 6px 10px;
+  border: 2px solid var(--wr-ink);
+  border-radius: 20px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  background: var(--wr-panel-2);
+  color: var(--wr-dim);
+}
+.wrNetPill.ok { color: var(--wr-green); border-color: var(--wr-green); }
+.wrNetPill.warn { color: var(--wr-gold); border-color: var(--wr-gold); }
+
+.wrRankList { display: flex; flex-direction: column; gap: 4px; }
+.wrRankHead, .wrRankRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  text-align: left;
+  font-family: inherit;
+  font-size: 13px;
+  width: 100%;
+}
+.wrRankHead { color: var(--wr-dim); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; padding-bottom: 2px; }
+.wrRankRow {
+  border: 2px solid transparent;
+  background: var(--wr-panel-2);
+  color: var(--wr-paper);
+  cursor: pointer;
+}
+.wrRankRow:hover { background: var(--wr-panel-3); border-color: var(--wr-line); }
+.wrRankRow.me { border-color: var(--wr-teal); }
+.wrRankPos { width: 34px; flex: 0 0 auto; color: var(--wr-gold); font-weight: 700; }
+.wrRankName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wrRankName em { color: var(--wr-teal); font-style: normal; font-size: 11px; }
+.wrRankScore { width: 92px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
+.wrRankTime { width: 78px; text-align: right; font-variant-numeric: tabular-nums; color: var(--wr-dim); font-size: 12px; }
+
+.wrProfileHead { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.wrAvatar {
+  width: 56px; height: 56px;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--wr-gold);
+  color: #3a2a06;
+  font-size: 26px;
+  font-weight: 800;
+  border: 3px solid var(--wr-ink);
+  flex: 0 0 auto;
+}
+.wrProfileHead h3 { margin: 0; font-size: 20px; }
+.wrProfileHead em { color: var(--wr-teal); font-style: normal; font-size: 12px; }
+.wrProfileScore { margin-left: auto; text-align: right; }
+.wrProfileScore b { display: block; font-size: 26px; color: var(--wr-gold); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.wrProfileScore small { font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--wr-dim); }
+.wrBreakdown { display: flex; flex-direction: column; gap: 3px; padding: 10px; background: var(--wr-panel-2); border: 2px solid var(--wr-ink); border-radius: 10px; }
+.wrBreakdownRow { display: flex; justify-content: space-between; font-size: 12.5px; }
+.wrBreakdownRow b { color: var(--wr-green); font-variant-numeric: tabular-nums; }
+
+/* ---- title & pause entries ---------------------------------------------- */
+.wrEntryRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  justify-content: center;
+  margin: 6px 0 2px;
+}
+.wrEntry {
+  border: 2px solid rgba(43, 29, 60, 0.9);
+  background: rgba(47, 36, 64, 0.88);
+  color: #f6ead2;
+  border-radius: 8px;
+  padding: 5px 9px;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+}
+.wrEntry:hover { background: #5a477a; }
+.wrEntry.wrHot { color: #ffd65a; border-color: #ffd65a; }
+
+/* ---- small screens ------------------------------------------------------- */
+@media (max-width: 620px) {
+  .wrPanel { max-height: 92vh; }
+  .wrHead { padding: 10px 12px; }
+  .wrTitle { font-size: 16px; }
+  .wrBody { padding: 11px 12px 15px; }
+  .wrResultTime { font-size: 32px; }
+  .wrRankTime { display: none; }
+  .wrRankScore { width: 74px; }
+  .wrCard { flex-wrap: wrap; }
+  .wrCard .wrRow { width: 100%; }
+  .wrCard .wrBtn { flex: 1; }
+}

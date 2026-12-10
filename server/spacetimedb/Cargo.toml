@@ -1,0 +1,19 @@
+[package]
+name = "wren_silent_bells"
+version = "0.18.0"
+edition = "2021"
+description = "Shared leaderboard, replays and friends for Wren and the Silent Bells"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+spacetimedb = "1.0"
+log = "0.4"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"

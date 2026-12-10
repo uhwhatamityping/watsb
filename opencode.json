@@ -1,0 +1,10 @@
+{
+  "mcp": {
+    "servers": {
+      "Todoist": {
+        "type": "remote",
+        "url": "https://ai.todoist.net/mcp"
+      }
+    }
+  }
+}
