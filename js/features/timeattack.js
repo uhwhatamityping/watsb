@@ -38,7 +38,7 @@
     const b = bests();
     const k = res.mode === 'tafull' ? 'full' : String(res.level);
     if (!b[k] || res.time < b[k].time) {
-      b[k] = { time: res.time, ts: res.ts, deaths: res.deaths, player: res.name };
+      b[k] = { time: res.time, ts: res.ts, deaths: res.deaths, player: res.name, score: res.score, mode: res.mode, level: res.level };
       Store.set(bestsKey(), b);
       return true;
     }
@@ -115,7 +115,11 @@
     });
     if (g) g.setState('taend');
     hideBar();
-    if (window.WrenNet) window.WrenNet.submitScore(res).catch(() => {});
+    if (window.WrenNet) {
+      window.WrenNet.submitScore(res).then((r) => {
+        if (r && r.error) Wren.toast(r.error, 2.8);
+      }).catch(() => {});
+    }
     if (window.WrenStats) window.WrenStats.track('taFinished', 1);
     run = { mode: res.mode, level: res.level, result: res, pb, done: true, active: false };
     guard = false;
@@ -141,6 +145,7 @@
       const g = Wren.game();
       let s = null;
       try { s = g && g.sample(); } catch (e) { s = null; }
+      if (s && run.active && s.mode !== run.mode) { stopRun(); return; }
       if (s && run.active) {
         const shown = run.mode === 'tafull' ? run.total + (s.state === 'play' ? s.time : 0) : s.time;
         const el = bar && bar.querySelector('.wrTaTime');
@@ -159,6 +164,155 @@
   // ---- UI -----------------------------------------------------------------
   const ov = Wren.makeOverlay('wrTaOv', 'Time Attack');
   let bodyEl = null;
+  const board = {
+    mode: 'ta', level: 0, page: 0, pageSize: 20, loading: false, key: '',
+    rows: [], source: 'local', hasMore: false, total: null, offline: false, error: '', req: 0
+  };
+
+  function boardKey() { return board.mode + ':' + board.level + ':' + board.page; }
+
+  async function loadBoard() {
+    const req = ++board.req;
+    board.loading = true; board.key = boardKey();
+    if (tab === 'global') render();
+    const q = { mode: board.mode, level: board.level, page: board.page, pageSize: board.pageSize, scope: 'global' };
+    let res;
+    try {
+      res = window.WrenNet ? await window.WrenNet.taLeaderboard(q) : {
+        rows: [], source: 'local', page: board.page, pageSize: board.pageSize,
+        offset: board.page * board.pageSize, hasMore: false, total: 0
+      };
+    } catch (e) {
+      res = {
+        rows: [], source: 'local', page: board.page, pageSize: board.pageSize,
+        offset: board.page * board.pageSize, hasMore: false, total: 0,
+        offline: true, error: (e && e.message) || 'Network unavailable'
+      };
+    }
+    if (req !== board.req) return;
+    board.loading = false;
+    board.rows = Array.isArray(res.rows) ? res.rows : [];
+    board.source = res.source || 'local';
+    board.hasMore = !!res.hasMore;
+    board.total = res.total == null ? null : res.total;
+    board.offline = !!res.offline;
+    board.error = res.error || '';
+    board.key = boardKey();
+    if (tab === 'global') render();
+  }
+
+  function boardBest() {
+    const b = bests();
+    return board.mode === 'tafull' ? b.full || null : b[String(board.level)] || null;
+  }
+
+  function renderBoard() {
+    const wrap = Wren.el('div', 'wrBoard');
+    const filters = Wren.el('div', 'wrFilters');
+    const modes = Wren.el('div', 'wrSeg');
+    for (const [k, name] of [['ta', 'Per level'], ['tafull', 'Full game']]) {
+      const b = Wren.el('button', 'wrSegBtn' + (board.mode === k ? ' on' : ''), name);
+      b.type = 'button'; b.setAttribute('aria-pressed', board.mode === k);
+      b.addEventListener('click', () => {
+        if (board.mode === k) return;
+        board.mode = k; board.page = 0; render(); loadBoard();
+      });
+      modes.appendChild(b);
+    }
+    filters.appendChild(modes);
+
+    if (board.mode === 'ta') {
+      const sel = Wren.el('select', 'wrSelect');
+      sel.setAttribute('aria-label', 'Time Attack level');
+      const g = Wren.game(); const n = g ? g.levelCount() : 15;
+      for (let i = 0; i < n; i++) {
+        const info = g ? g.levelInfo(i) : { code: String(i + 1), name: 'Level ' + (i + 1) };
+        const opt = Wren.el('option', '', info.code + ' · ' + info.name);
+        opt.value = String(i);
+        if (i === board.level) opt.selected = true;
+        sel.appendChild(opt);
+      }
+      sel.addEventListener('change', () => { board.level = Number(sel.value) | 0; board.page = 0; render(); loadBoard(); });
+      filters.appendChild(sel);
+    }
+    const refresh = Wren.el('button', 'wrBtn wrSmall', 'Refresh');
+    refresh.type = 'button';
+    refresh.disabled = board.loading;
+    refresh.addEventListener('click', () => loadBoard());
+    filters.appendChild(refresh);
+    wrap.appendChild(filters);
+
+    wrap.appendChild(Wren.el('p', 'wrHelp', 'Fastest eligible Time Attack time per keeper for this category. Ties share a rank.'));
+    if (board.loading) {
+      wrap.appendChild(Wren.el('div', 'wrEmpty', 'Loading the global board…'));
+      return wrap;
+    }
+    if (board.source === 'remote') {
+      wrap.appendChild(Wren.el('p', 'wrMeta wrNote', 'Global board · SpacetimeDB · fastest time first'));
+    } else if (board.offline) {
+      wrap.appendChild(Wren.el('p', 'wrMeta wrNote', (board.error || 'Network unavailable') + ' Shared times are unavailable; reconnect and press Refresh.'));
+    } else if (window.WrenNet && window.WrenNet.configured) {
+      wrap.appendChild(Wren.el('p', 'wrMeta wrNote', 'Global board unavailable right now — check the connection and press Refresh.'));
+    } else {
+      wrap.appendChild(Wren.el('p', 'wrMeta wrNote', 'Global board unavailable — SpacetimeDB is not configured.'));
+    }
+
+    const list = Wren.el('div', 'wrRankList');
+    const head = Wren.el('div', 'wrRankHead');
+    head.innerHTML = '<span class="wrRankPos">#</span><span class="wrRankName">Keeper</span><span class="wrRankScore">Time</span><span class="wrRankTime">Run</span>';
+    list.appendChild(head);
+    if (!board.rows.length) {
+      const unavailable = board.offline || board.source !== 'remote';
+      list.appendChild(Wren.el('div', 'wrEmpty', unavailable
+        ? 'Shared times are unavailable until the connection to SpacetimeDB is restored. Press Refresh to retry.'
+        : 'No times on this board yet. Finish a Time Attack run to set the first one.'));
+    }
+    const me = Wren.playerId();
+    for (const r of board.rows) {
+      const row = Wren.el('div', 'wrRankRow' + (String(r.playerId) === me ? ' me' : ''));
+      const rank = r.rank != null ? r.rank : board.page * board.pageSize + board.rows.indexOf(r) + 1;
+      row.innerHTML = '<span class="wrRankPos">' + Wren.esc(rank) + '</span>' +
+        '<span class="wrRankName">' + Wren.esc(r.name || 'Lantern-keeper') + (String(r.playerId) === me ? ' <em>you</em>' : '') +
+        (r.tied ? ' <em>tie</em>' : '') + '</span>' +
+        '<span class="wrRankScore">' + Wren.fmtTime(r.time) + '</span>' +
+        '<span class="wrRankTime">' + (r.deaths ? Wren.esc(r.deaths) + ' ✝' : '—') + '</span>';
+      list.appendChild(row);
+    }
+    wrap.appendChild(list);
+
+    const foot = Wren.el('div', 'wrRow wrBetween wrFoot');
+    const pager = Wren.el('div', 'wrRow');
+    const prev = Wren.el('button', 'wrBtn wrSmall', '← Previous');
+    prev.type = 'button'; prev.disabled = board.page <= 0 || board.loading;
+    prev.addEventListener('click', () => { board.page = Math.max(0, board.page - 1); render(); loadBoard(); });
+    const label = Wren.el('span', 'wrMeta', 'Page ' + (board.page + 1) + (board.total != null ? ' · ' + board.total + ' times' : '') + (board.rows.some((r) => r.tied) ? ' · ties share a rank' : ''));
+    const next = Wren.el('button', 'wrBtn wrSmall', 'Next →');
+    next.type = 'button'; next.disabled = !board.hasMore || board.loading;
+    next.addEventListener('click', () => { board.page += 1; render(); loadBoard(); });
+    pager.append(prev, label, next);
+
+    const best = boardBest();
+    const submit = Wren.el('button', 'wrBtn wrPrimary wrSmall', 'Submit my best');
+    submit.type = 'button';
+    submit.disabled = !best || !window.WrenNet || board.loading;
+    submit.addEventListener('click', async () => {
+      if (!best) { Wren.toast('Finish a run in this category first.', 2.4); return; }
+      const entry = {
+        id: Wren.uid('ta'), playerId: Wren.playerId(), name: Wren.playerName(),
+        mode: board.mode, level: board.mode === 'tafull' ? -1 : board.level,
+        time: best.time, score: best.score != null ? best.score : board.mode === 'ta' ? points(board.level, best.time) : 0,
+        deaths: best.deaths || 0, ts: best.ts || Date.now()
+      };
+      submit.disabled = true;
+      const res = window.WrenNet ? await window.WrenNet.submitScore(entry) : { ok: false };
+      submit.disabled = false;
+      if (res && res.ok) { Wren.toast('Best time submitted to the global board.', 2.6); loadBoard(); }
+      else Wren.toast(res && res.error ? res.error : 'Could not submit that time. Reconnect and try again.', 3);
+    });
+    foot.append(pager, submit);
+    wrap.appendChild(foot);
+    return wrap;
+  }
 
   function levelRows() {
     const wrap = Wren.el('div', 'wrGrid');
@@ -214,23 +368,34 @@
       const again = Wren.el('button', 'wrBtn wrPrimary', 'Race again');
       again.type = 'button';
       again.addEventListener('click', () => start(res.mode === 'tafull' ? 0 : res.level, res.mode));
-      const board = Wren.el('button', 'wrBtn', 'Leaderboard');
-      board.type = 'button';
-      board.addEventListener('click', () => { ov.close(); if (window.WrenUI) window.WrenUI.open('rankings'); });
+      const boardBtn = Wren.el('button', 'wrBtn', 'Global board');
+      boardBtn.type = 'button';
+      boardBtn.addEventListener('click', () => {
+        board.mode = res.mode === 'tafull' ? 'tafull' : 'ta';
+        board.level = res.mode === 'tafull' ? 0 : res.level;
+        board.page = 0;
+        tab = 'global';
+        render();
+        loadBoard();
+      });
       const close = Wren.el('button', 'wrBtn', 'Back to title');
       close.type = 'button';
       close.addEventListener('click', () => { ov.close(); const g = Wren.game(); if (g) g.exitToTitle(); });
-      row.append(again, board, close);
+      row.append(again, boardBtn, close);
       banner.appendChild(row);
       bodyEl.appendChild(banner);
     }
 
     const tabs = Wren.el('div', 'wrTabs');
-    for (const [k, name] of [['level', 'Per level'], ['full', 'Full game'], ['best', 'Records']]) {
+    for (const [k, name] of [['level', 'Per level'], ['full', 'Full game'], ['global', 'Global board'], ['best', 'Records']]) {
       const b = Wren.el('button', 'wrTab' + (tab === k ? ' on' : ''), name);
       b.type = 'button';
       b.setAttribute('aria-pressed', tab === k);
-      b.addEventListener('click', () => { tab = k; render(); });
+      b.addEventListener('click', () => {
+        tab = k;
+        render();
+        if (k === 'global' && (board.key !== boardKey() || !board.rows.length) && !board.loading) loadBoard();
+      });
       tabs.appendChild(b);
     }
     bodyEl.appendChild(tabs);
@@ -240,6 +405,8 @@
       bodyEl.append(help, levelRows(), Wren.el('h3', 'wrSub', 'Recent runs'), recent());
     } else if (tab === 'full') {
       bodyEl.append(fullCard(), Wren.el('h3', 'wrSub', 'Recent runs'), recent());
+    } else if (tab === 'global') {
+      bodyEl.appendChild(renderBoard());
     } else {
       const b = bests();
       const box = Wren.el('div', 'wrRecords');
@@ -257,7 +424,10 @@
     }
   }
 
-  function open() { render(); ov.open(); }
+  function open() {
+    render(); ov.open();
+    if (tab === 'global' && (board.key !== boardKey() || !board.rows.length) && !board.loading) loadBoard();
+  }
 
   // ---- wiring -------------------------------------------------------------
   ov.onClose(() => ov.close());
@@ -279,6 +449,8 @@
     fullBest: () => bests().full || null,
     isRunning: () => !!(run && run.active),
     quit: () => { stopRun(); const g = Wren.game(); if (g) g.exitToTitle(); },
+    leaderboard: (q) => window.WrenNet ? window.WrenNet.taLeaderboard(q) : Promise.resolve({ rows: [], source: 'local', page: 0, pageSize: 20, hasMore: false, total: 0 }),
+    board: () => Object.assign({}, board, { rows: board.rows.slice() }),
     reset: () => { Store.set(entriesKey(), []); Store.set(bestsKey(), {}); render(); }
   };
 })();

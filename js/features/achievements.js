@@ -1,22 +1,24 @@
-/* Achievements, grouped into eight categories: Story, Collection, Time Attack,
- * Replays, Rankings, Exploration, Mastery and Friendship.
+/* Achievements, grouped into eight categories: Exploration, Progression,
+ * Challenges, Secrets, Combat, Collection, Special Events and Speedrunning.
  *
  * Unlocks are evaluated from the canonical save plus the feature stores, so a
- * profile restored from a save unlocks everything it has already earned. */
+ * profile restored from a save unlocks everything it has already earned.
+ * Achievement ids are the stable unlock keys in `ach:unlocked`; moving an
+ * achievement between categories never resets its progress. */
 (function () {
   'use strict';
   const Wren = window.Wren;
   const Store = window.WrenStore;
 
   const CATS = [
-    ['story', 'Story', '📖', 'Ring the bells and walk every lost traveller home.'],
-    ['collection', 'Collection', '🔔', 'Chime shards and the silver notes hidden in each world.'],
-    ['time', 'Time Attack', '⏱', 'Chase the clock, per level and across the whole campaign.'],
-    ['replay', 'Replays', '🎞', 'Record, watch and share the runs worth keeping.'],
-    ['ranking', 'Rankings', '🏆', 'Climb the combined-score board and submit online.'],
-    ['explore', 'Exploration', '🗺', 'Every world, the Cloudloft and the endless road.'],
-    ['mastery', 'Mastery', '⚔', 'Clean clears, hard mode, stomps and big scores.'],
-    ['friends', 'Friendship', '🤝', 'Play alongside friends and compare on their board.']
+    ['exploration', 'Exploration', '🗺', 'Every world and the endless road.'],
+    ['progression', 'Progression', '📖', 'Ring the bells and walk every lost traveller home.'],
+    ['challenges', 'Challenges', '⚔', 'Clean clears, hard mode, big scores and ranking milestones.'],
+    ['secrets', 'Secrets', '🔍', 'Hidden silver notes, the Cloudloft and unseen replays.'],
+    ['combat', 'Combat', '🛡', 'Stand your ground against the Hollows’ creatures.'],
+    ['collection', 'Collection', '🔔', 'Chime shards and the replay archive.'],
+    ['events', 'Special Events', '🎉', 'Online rooms, friendships, sharing and community boards.'],
+    ['speedrunning', 'Speedrunning', '⏱', 'Chase the clock, per level and across the whole campaign.']
   ];
 
   const CTX = (f) => {
@@ -43,45 +45,45 @@
 
   const A = [
     // Story
-    ['story', 'first_bell', 'First bell', 'Clear any level.', (c) => c.cleared.some(Boolean)],
-    ['story', 'meadow_ringing', 'The meadow sings', 'Ring all five Mossbell bells.', (c) => c.cleared.slice(0, 5).every(Boolean) && c.cleared.slice(0, 5).length === 5],
-    ['story', 'all_bells', 'Fifteen bells', 'Ring all fifteen campaign bells.', (c) => c.cleared.slice(0, 15).every(Boolean) && c.cleared.length >= 15],
-    ['story', 'finale', 'The dawn song', 'Ring the Frostvane Castle bell.', (c) => !!c.cleared[14]],
+    ['progression', 'first_bell', 'First bell', 'Clear any level.', (c) => c.cleared.some(Boolean)],
+    ['progression', 'meadow_ringing', 'The meadow sings', 'Ring all five Mossbell bells.', (c) => c.cleared.slice(0, 5).every(Boolean) && c.cleared.slice(0, 5).length === 5],
+    ['progression', 'all_bells', 'Fifteen bells', 'Ring all fifteen campaign bells.', (c) => c.cleared.slice(0, 15).every(Boolean) && c.cleared.length >= 15],
+    ['progression', 'finale', 'The dawn song', 'Ring the Frostvane Castle bell.', (c) => !!c.cleared[14]],
     // Collection
     ['collection', 'shard_25', 'Shard hunter', 'Find 25 chime shards across cleared levels.', (c) => c.s.shardsFound >= 25],
     ['collection', 'shard_100', 'Shard keeper', 'Find 100 chime shards.', (c) => c.s.shardsFound >= 100],
-    ['collection', 'notes_10', 'Silver echo', 'Find 10 silver bell notes.', (c) => c.s.notesFound >= 10],
-    ['collection', 'notes_all', 'Every silver note', 'Find all 45 silver bell notes.', (c) => c.s.notesFound >= 45],
+    ['secrets', 'notes_10', 'Silver echo', 'Find 10 silver bell notes.', (c) => c.s.notesFound >= 10],
+    ['secrets', 'notes_all', 'Every silver note', 'Find all 45 silver bell notes.', (c) => c.s.notesFound >= 45],
     // Time Attack
-    ['time', 'ta_first', 'Against the clock', 'Finish a Time Attack run.', (c) => c.ta.count > 0],
-    ['time', 'ta_gold', 'Gold split', 'Beat the gold time on any level.', (c) => c.gold > 0],
-    ['time', 'ta_ten', 'Ten records', 'Set a per-level Time Attack record on ten levels.', (c) => c.ta.levels >= 10],
-    ['time', 'ta_full', 'The long road', 'Finish a full-game Time Attack run.', (c) => !!c.ta.full],
+    ['speedrunning', 'ta_first', 'Against the clock', 'Finish a Time Attack run.', (c) => c.ta.count > 0],
+    ['speedrunning', 'ta_gold', 'Gold split', 'Beat the gold time on any level.', (c) => c.gold > 0],
+    ['speedrunning', 'ta_ten', 'Ten records', 'Set a per-level Time Attack record on ten levels.', (c) => c.ta.levels >= 10],
+    ['speedrunning', 'ta_full', 'The long road', 'Finish a full-game Time Attack run.', (c) => !!c.ta.full],
     // Replays
-    ['replay', 'rep_first', 'Caught on lantern-light', 'Save your first replay.', (c) => c.rep.count >= 1],
-    ['replay', 'rep_five', 'The archive', 'Keep five replays.', (c) => c.rep.count >= 5],
-    ['replay', 'rep_watch', 'Second look', 'Watch a replay in the theater.', (c) => !!c.flags.watched],
-    ['replay', 'rep_share', 'Pass the lantern', 'Share a replay link.', (c) => !!c.flags.shared],
+    ['collection', 'rep_first', 'Caught on lantern-light', 'Save your first replay.', (c) => c.rep.count >= 1],
+    ['collection', 'rep_five', 'The archive', 'Keep five replays.', (c) => c.rep.count >= 5],
+    ['secrets', 'rep_watch', 'Second look', 'Watch a replay in the theater.', (c) => !!c.flags.watched],
+    ['events', 'rep_share', 'Pass the lantern', 'Share a replay link.', (c) => !!c.flags.shared],
     // Rankings
-    ['ranking', 'rank_view', 'Reading the board', 'Open Player Rankings.', (c) => !!c.flags.boardViewed],
-    ['ranking', 'rank_submit', 'On the record', 'Submit a score to an online board.', (c) => !!c.flags.onlineSubmitted],
-    ['ranking', 'rank_1k', 'Rising keeper', 'Reach a combined ranking score of 1,000.', (c) => c.s.rankScore >= 1000],
-    ['ranking', 'rank_10k', 'Lantern legend', 'Reach a combined ranking score of 10,000.', (c) => c.s.rankScore >= 10000],
+    ['events', 'rank_view', 'Reading the board', 'Open Player Rankings.', (c) => !!c.flags.boardViewed],
+    ['events', 'rank_submit', 'On the record', 'Submit a score to an online board.', (c) => !!c.flags.onlineSubmitted],
+    ['challenges', 'rank_1k', 'Rising keeper', 'Reach a combined ranking score of 1,000.', (c) => c.s.rankScore >= 1000],
+    ['challenges', 'rank_10k', 'Lantern legend', 'Reach a combined ranking score of 10,000.', (c) => c.s.rankScore >= 10000],
     // Exploration
-    ['explore', 'worlds_2', 'Two horizons', 'Visit two worlds.', (c) => c.s.worlds >= 2],
-    ['explore', 'worlds_4', 'Above the clouds', 'Visit all four worlds, Cloudloft included.', (c) => c.s.worlds >= 4],
-    ['explore', 'cloudloft', 'The sky bell', 'Clear the Cloudloft Ruins bonus level.', (c) => !!c.cleared[15]],
-    ['explore', 'endless_10', 'No end in sight', 'Reach level 10 in Endless Adventure.', (c) => (c.p && c.p.inf || 0) >= 10],
+    ['exploration', 'worlds_2', 'Two horizons', 'Visit two worlds.', (c) => c.s.worlds >= 2],
+    ['exploration', 'worlds_4', 'Above the clouds', 'Visit all four worlds, Cloudloft included.', (c) => c.s.worlds >= 4],
+    ['secrets', 'cloudloft', 'The sky bell', 'Clear the Cloudloft Ruins bonus level.', (c) => !!c.cleared[15]],
+    ['exploration', 'endless_10', 'No end in sight', 'Reach level 10 in Endless Adventure.', (c) => (c.p && c.p.inf || 0) >= 10],
     // Mastery
-    ['mastery', 'clean_clear', 'Not a scratch', 'Clear a level without losing a life.', (c) => !!c.flags.noDeath],
-    ['mastery', 'hard_clear', 'The hard road', 'Clear a level on Hard.', (c) => !!c.flags.hardClear],
-    ['mastery', 'stomp_50', 'Beetle stomper', 'Stomp 50 creatures.', (c) => c.s.stomps >= 50],
-    ['mastery', 'score_50k', 'Fifty thousand', 'Reach a best score of 50,000.', (c) => c.s.bestScore >= 50000],
+    ['challenges', 'clean_clear', 'Not a scratch', 'Clear a level without losing a life.', (c) => !!c.flags.noDeath],
+    ['challenges', 'hard_clear', 'The hard road', 'Clear a level on Hard.', (c) => !!c.flags.hardClear],
+    ['combat', 'stomp_50', 'Beetle stomper', 'Stomp 50 creatures.', (c) => c.s.stomps >= 50],
+    ['challenges', 'score_50k', 'Fifty thousand', 'Reach a best score of 50,000.', (c) => c.s.bestScore >= 50000],
     // Friendship
-    ['friends', 'room_1', 'Not alone', 'Play in an online room with a friend.', (c) => !!c.flags.onlineRoom || (c.f && c.f.length > 0)],
-    ['friends', 'friends_2', 'Lantern company', 'Have two friends on your list.', (c) => c.f && c.f.length >= 2],
-    ['friends', 'friends_board', 'Among friends', 'Open the Friends leaderboard.', (c) => !!c.flags.friendsBoard],
-    ['friends', 'friends_share', 'A gift of light', 'Share a replay with a friend.', (c) => !!c.flags.shared]
+    ['events', 'room_1', 'Not alone', 'Play in an online room with a friend.', (c) => !!c.flags.onlineRoom || (c.f && c.f.length > 0)],
+    ['events', 'friends_2', 'Lantern company', 'Have two friends on your list.', (c) => c.f && c.f.length >= 2],
+    ['events', 'friends_board', 'Among friends', 'Open the Friends leaderboard.', (c) => !!c.flags.friendsBoard],
+    ['events', 'friends_share', 'A gift of light', 'Share a replay with a friend.', (c) => !!c.flags.shared]
   ];
 
   function friends() {
@@ -121,7 +123,7 @@
 
   // ---- screen --------------------------------------------------------------
   const ov = Wren.makeOverlay('wrAchOv', 'Achievements');
-  let body = null, cat = 'story';
+  let body = null, cat = 'exploration';
 
   function render() {
     if (!body) return;

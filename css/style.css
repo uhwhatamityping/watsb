@@ -2,6 +2,8 @@
 html,body{margin:0;height:100%;background:#140d22;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;color:#2b1d3c}
 #wrap{position:fixed;inset:0;overflow:hidden}
 #c{position:absolute;inset:0;width:100%;height:100%;display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+#coinRain{position:absolute;inset:0;width:100%;height:100%;display:none;pointer-events:none;z-index:22;image-rendering:pixelated;image-rendering:crisp-edges}
+#coinRain.show{display:block}
 #topbtns{position:absolute;top:calc(6px + env(safe-area-inset-top));right:calc(6px + env(safe-area-inset-right));display:flex;gap:6px;z-index:30}
 .ib{width:44px;height:44px;border-radius:8px;border:3px solid #2b1d3c;background:#ffe9b8;box-shadow:inset 0 -4px #d9a64a;font-size:20px;line-height:1;cursor:pointer;padding:0;color:#2b1d3c}
 #tc{position:absolute;inset:0;pointer-events:none;z-index:10}
@@ -19,6 +21,9 @@ body.fs #tc{--tb:clamp(76px,min(28vw,30vh),124px);--tj:clamp(88px,min(32vw,34vh)
 #dBody{min-height:0;overflow:auto}
 #dName{font-weight:800;color:#8a3b12;font-size:15px;margin-bottom:2px}
 #dText{font-size:clamp(14px,2.2vw,18px);line-height:1.35}
+#dlg.typing #dText::after{content:"\258C";margin-left:2px;color:#8a3b12;animation:dlgCaret .7s steps(1) infinite}
+@keyframes dlgCaret{50%{opacity:0}}
+@media (prefers-reduced-motion: reduce){#dlg.typing #dText::after{animation:none}}
 #dBtns{display:flex;gap:8px;justify-content:flex-end}
 .ov{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:safe center;overflow:auto;padding:10px;box-sizing:border-box;z-index:20;background:radial-gradient(ellipse at 50% 35%,rgba(255,214,120,.25),rgba(20,10,40,.72) 70%)}
 .ov.show{display:flex}
@@ -73,6 +78,8 @@ body.intro #tc{display:none!important}
 #introSkip{position:absolute;right:calc(12px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));z-index:32;min-height:48px}
 .help{font-size:13px;color:#5b4470;text-align:center}
 #lookCv{align-self:center;width:84px;height:128px;flex:0 0 auto;image-rendering:pixelated;background:#e9d6ad;border:3px solid #2b1d3c;border-radius:4px;box-shadow:inset 0 -6px #d4bb8a}
+#shMystery{align-self:center;width:100%}
+#pausePrev{align-self:center;display:block;width:auto;height:auto;max-width:100%;max-height:132px;image-rendering:pixelated;background:#140d22;border:3px solid #2b1d3c;border-radius:4px;box-shadow:0 3px 0 #d4bb8a}
 #shList{display:flex;flex-direction:column;gap:6px}
 .shSlot{font-weight:800;font-size:13px;color:#5b4470;margin-top:4px}
 .shIt{display:flex;align-items:center;gap:8px;border:3px solid #2b1d3c;border-radius:5px;background:#ffe9b8;box-shadow:inset 0 -3px #e2c27e;padding:5px 8px}
@@ -96,6 +103,8 @@ body.edit #edTop,body.edit #edPal{display:flex}
 body.edit #tc,body.edit #crBtn,body.edit #cpShop{display:none!important}
 .tool{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:58px;min-height:54px;padding:3px 6px;border:3px solid #2b1d3c;border-radius:6px;background:#ffe9b8;box-shadow:inset 0 -3px #e2c27e;font:800 11px/1 inherit;color:#2b1d3c;cursor:pointer}
 .tool[aria-pressed=true]{background:#8ee55a;box-shadow:inset 0 -3px #3c9a2c}
+.tool.locked{filter:grayscale(.65);opacity:.72}
+.tool.locked small{color:#8a3b4a}
 .tool canvas{width:26px;height:26px;image-rendering:pixelated}
 #punOv h2{color:#7a1430;text-shadow:2px 2px 0 #c9b6ff}
 #tTitle{-webkit-tap-highlight-color:transparent}.tw{animation:tw .18s}@keyframes tw{50%{transform:scale(1.05) rotate(-1.5deg)}}
@@ -155,7 +164,9 @@ body.music #tc,body.music #crBtn,body.music #cpShop{display:none!important}
 .tskin .badge{background:#ff8ac8;overflow:hidden;align-items:flex-end}
 .tskin canvas{width:52%;height:auto;image-rendering:pixelated;margin-bottom:4%}
 .tprof{color:#fff4dc;text-shadow:0 2px 0 #2b1d3c;font-weight:700}
-.tbot{display:flex;align-items:center;justify-content:center;gap:clamp(12px,4vw,44px)}
+.tcoins{display:inline-flex;align-items:center;gap:6px;margin:0;padding:5px 12px;border-radius:999px;background:rgba(29,18,48,.72);border:2px solid #2b1d3c;box-shadow:0 3px 0 rgba(20,10,40,.45),inset 0 2px rgba(255,255,255,.12);color:#ffe9a8;font:800 14px/1.1 "Trebuchet MS","Segoe UI",system-ui,sans-serif;text-shadow:0 2px 0 #2b1d3c;white-space:nowrap}
+.tcoinIc{width:18px;height:18px;flex:0 0 auto;filter:drop-shadow(0 1px 0 rgba(20,10,40,.6))}
+.tbot{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:clamp(12px,4vw,44px);row-gap:6px}
 @media (max-width:420px){.tbot{gap:5px}.tbot .btn.sm{padding:6px 7px;gap:5px;font-size:13px}.tbot .btn.sm .ic{width:15px;height:15px}}
 .tcog .badge{width:clamp(56px,11vmin,96px);height:clamp(56px,11vmin,96px);background:#a07bff}
 .tcog .badge svg{width:66%;height:66%;animation:cogspin 9s linear infinite}
@@ -193,3 +204,12 @@ body.edit #edZoom{display:flex}
 .spc{width:44px;height:44px;border:3px solid #2b1d3c;border-radius:6px;cursor:pointer;padding:0;box-shadow:inset 0 -4px rgba(0,0,0,.2)}
 .spc.er{background:repeating-conic-gradient(#ffffff 0 25%,#d8cfc0 0 50%) 0 0/12px 12px}
 .spc[aria-pressed=true]{outline:4px solid #ffd65a;outline-offset:1px;transform:scale(1.08)}
+
+/* Keyboard focus is always visible; pointer/touch clicks stay clean. */
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
+  outline: 3px solid #1f8f85;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tcb, .btn, .ov, .panel, .toast { transition: none !important; animation: none !important; }
+}

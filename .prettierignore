@@ -1,0 +1,16 @@
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/
+server/spacetimedb/target/
+js/
+css/
+data/
+index.html
+game.html
+docs/
+README.md
+CHANGELOG.md
+tool-concepts.md
+server/

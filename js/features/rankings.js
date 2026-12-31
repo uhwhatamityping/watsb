@@ -6,9 +6,10 @@
  *   + per-level Time Attack records × 150  + full-game record × 500
  *   + min(replays kept, 12) × 30  + achievements × 75
  *
- * The local board is always available. When SpacetimeDB is configured the same
- * rows come from the shared board, with friend filtering from the game's own
- * online-room friend list. Every row opens a profile. */
+ * Rows come from the shared SpacetimeDB board, with friend filtering from the
+ * shared `friend` table in the server-backed store plus keepers met in online
+ * rooms. Every row opens a profile. When the connection fails the screen reports
+ * the error; there is no local leaderboard fallback. */
 (function () {
   'use strict';
   const Wren = window.Wren;
@@ -18,7 +19,19 @@
   function scoreFor(stats, progress) { return Wren.scoreFor(stats, progress); }
 
   function friends() {
-    try { const g = Wren.game(); return (g && g.friends ? g.friends() : []).filter((f) => f && f.name); } catch (e) { return []; }
+    const map = new Map();
+    try {
+      if (window.WrenNet) for (const f of window.WrenNet.friends() || []) {
+        if (f && Wren.validPlayerId(f.id)) map.set(String(f.id), { id: String(f.id), name: f.name || 'Lantern-keeper', shared: true });
+      }
+    } catch (e) { /* server-backed friend list unavailable */ }
+    try {
+      const g = Wren.game();
+      for (const f of (g && g.friends ? g.friends() : [])) {
+        if (f && f.name && !map.has(String(f.id))) map.set(String(f.id), f);
+      }
+    } catch (e) { /* not in an online room */ }
+    return Array.from(map.values());
   }
   function periodSince(period) {
     if (period === 'week') return Date.now() - 7 * 86400000;
@@ -35,8 +48,9 @@
   function selfRow() {
     const s = window.WrenStats ? window.WrenStats.collect() : { rankScore: 0 };
     const b = breakdown(s, Wren.game() ? Wren.game().progress() : null);
+    const acc = window.WrenNet ? window.WrenNet.account() : null;
     return {
-      playerId: Wren.playerId(), name: Wren.playerName(), score: b.total, self: true,
+      playerId: Wren.playerId(), name: (acc && acc.name) || Wren.playerName(), score: b.total, self: true,
       time: s.taFullBest != null ? s.taFullBest : null, mode: 'combined',
       ts: Date.now(), source: 'local', stats: s, breakdown: b
     };
@@ -70,16 +84,18 @@
     let source = 'local';
     try {
       if (window.WrenNet) {
+        if (scope === 'friends') {
+          try { await window.WrenNet.refreshFriends(); } catch (e) { /* keep the last server list */ }
+        }
         const res = await window.WrenNet.leaderboard({ scope, period, since, friends: friends() });
         list = res.rows || [];
-        source = res.source;
+        source = res.offline || res.error ? 'offline' : res.source;
       }
     } catch (e) { list = []; }
     rows = decorate(list);
     loading = false;
-    note = source === 'remote' ? 'Shared board · SpacetimeDB' : window.WrenNet && window.WrenNet.configured
-      ? 'SpacetimeDB unreachable — showing this device’s board'
-      : 'Offline board · this device and your online-room friends';
+    note = source === 'remote' ? 'Shared board · SpacetimeDB'
+      : 'SpacetimeDB is unreachable — reconnect and refresh to load the shared board.';
     render();
   }
 
@@ -92,7 +108,7 @@
       '<span class="wrRankName">' + Wren.esc(r.name || 'Lantern-keeper') + (r.self ? ' <em>you</em>' : '') + '</span>' +
       '<span class="wrRankScore">' + (r.score != null ? Math.round(r.score).toLocaleString() : '—') + '</span>' +
       '<span class="wrRankTime">' + (r.mode === 'tafull' && r.time ? Wren.fmtTime(r.time) : r.time ? Wren.fmtTime(r.time) : '') + '</span>';
-    row.addEventListener('click', () => openProfile(r));
+    row.addEventListener('click', () => openProfile(r, 'rankings'));
     return row;
   }
 
@@ -104,8 +120,8 @@
     const online = window.WrenNet ? window.WrenNet.status() : { mode: 'local' };
     hero.innerHTML = '<div><div class="wrEyebrow">COMBINED SCORE</div><h3>' + Math.round(sr.score).toLocaleString() + '</h3>' +
       '<p class="wrHelp">' + sr.breakdown.parts.filter((p) => p[1] > 0).slice(0, 4).map((p) => p[0] + ' +' + p[1]).join(' · ') + '</p></div>' +
-      '<div class="wrNetPill ' + (online.mode === 'remote' ? 'ok' : online.mode === 'offline' ? 'warn' : '') + '">' +
-      (online.mode === 'remote' ? '● Online' : online.mode === 'offline' ? '● Offline · queued' : '● Local') + '</div>';
+      '<div class="wrNetPill ' + (online.mode === 'remote' ? 'ok' : 'warn') + '">' +
+      (online.mode === 'remote' ? '● Online' : '● Offline · reconnect') + '</div>';
     body.appendChild(hero);
 
     const filters = Wren.el('div', 'wrFilters');
@@ -129,8 +145,29 @@
     if (scope === 'friends') {
       const f = friends();
       const fl = Wren.el('p', 'wrHelp');
-      fl.textContent = f.length ? 'Friends from your online rooms: ' + f.map((x) => x.name).join(', ') : 'No friends yet. Open an online room from the pause menu and play with someone to add them here.';
+      fl.textContent = f.length
+        ? 'Your shared friends: ' + f.map((x) => x.name).join(', ')
+        : 'No friends yet. Link a keeper by id below; keepers you meet in an online room also appear here.';
       body.appendChild(fl);
+      const addRow = Wren.el('div', 'wrRow');
+      const input = Wren.el('input', 'wrInput');
+      input.type = 'text'; input.maxLength = 64; input.placeholder = 'Keeper id (6–64 letters, digits, - or _)';
+      input.setAttribute('aria-label', 'Friend keeper id');
+      const add = Wren.el('button', 'wrBtn wrPrimary', 'Add friend');
+      add.type = 'button';
+      const canShare = !!(window.WrenNet && window.WrenNet.configured);
+      input.disabled = !canShare;
+      add.disabled = !canShare;
+      add.addEventListener('click', async () => {
+        if (!window.WrenNet) return;
+        add.disabled = true;
+        const res = await window.WrenNet.linkFriend(input.value.trim());
+        add.disabled = false;
+        if (res.ok) { input.value = ''; Wren.toast('Friend linked on SpacetimeDB.', 2.5); load(); }
+        else Wren.toast(res.error || 'Could not add that friend. Reconnect and try again.', 3);
+      });
+      addRow.append(input, add);
+      body.appendChild(addRow);
     }
 
     if (loading) {
@@ -148,16 +185,15 @@
     body.appendChild(list);
 
     const foot = Wren.el('div', 'wrRow wrBetween wrFoot');
-    const submit = Wren.el('button', 'wrBtn wrPrimary', 'Submit my score');
+    const submit = Wren.el('button', 'wrBtn wrPrimary', 'Publish my record');
     submit.type = 'button';
     submit.addEventListener('click', async () => {
       submit.disabled = true;
       const entry = Object.assign({}, sr, { score: sr.score, time: sr.time || 0, mode: 'combined', level: -1 });
-      const res = window.WrenNet ? await window.WrenNet.submitScore(entry) : { ok: false };
+      const res = window.WrenNet ? await window.WrenNet.submitStats(entry.stats || sr.stats) : { ok: false };
       submit.disabled = false;
-      if (res && res.ok && !res.local) { Wren.toast('Score submitted to the shared board.', 2.5); if (window.WrenAchievements) WrenAchievements.flag('onlineSubmitted'); }
-      else if (res && res.queued) Wren.toast('Saved and queued — it will submit when you are online.', 3);
-      else if (res && res.local) Wren.toast('Saved locally. Add a SpacetimeDB endpoint to share it.', 3);
+      if (res && res.ok) { Wren.toast('Record published to the shared board.', 2.5); if (window.WrenAchievements) WrenAchievements.flag('onlineSubmitted'); }
+      else Wren.toast(res && res.error ? res.error : 'Could not publish this record. Reconnect and try again.', 3);
       load();
     });
     const refresh = Wren.el('button', 'wrBtn', 'Refresh');
@@ -168,18 +204,82 @@
   }
 
   // ---- player profile ------------------------------------------------------
-  function openProfile(r) {
+  function openProfile(r, from) {
+    if (from) profileReturn = from;
     const name = r.name || 'Lantern-keeper';
     profOv.setTitle(name);
     profOv.body.innerHTML = '';
-    const s = r.self && window.WrenStats ? window.WrenStats.collect() : null;
-    const b = r.breakdown || (s ? breakdown(s, Wren.game().progress()) : null);
-    const head = Wren.el('div', 'wrProfileHead');
+    const s = r.stats || (r.self && window.WrenStats ? window.WrenStats.collect() : null);
+    const b = r.breakdown || (s ? breakdown(s, r.self && Wren.game() ? Wren.game().progress() : null) : null);
+    const P = window.WrenProfiles;
+    const pf = P ? P.profileFor(r) : { description: '', customDescription: '', banner: 'mossbell', achievementsList: [], knownAchievements: false };
+    const bn = P ? P.banner(pf.banner) : null;
+    const head = Wren.el('div', 'wrProfileHead wrProfileBanner');
+    if (bn) head.style.background = bn.style;
     head.innerHTML = '<div class="wrAvatar">' + Wren.esc((name || '?').slice(0, 1).toUpperCase()) + '</div>' +
       '<div><h3>' + Wren.esc(name) + (r.self ? ' <em>you</em>' : '') + '</h3>' +
-      '<p class="wrMeta">' + (r.source === 'remote' ? 'Shared board' : 'This device') + (r.ts ? ' · ' + Wren.fmtAgo(r.ts) : '') + '</p></div>' +
+      '<p class="wrMeta">' + (r.source === 'remote' ? 'Shared board' : 'This device') + (r.ts ? ' · ' + Wren.fmtAgo(r.ts) : '') + (bn ? ' · ' + Wren.esc(bn.name) + ' banner' : '') + '</p></div>' +
       '<div class="wrProfileScore"><b>' + Math.round(r.score || 0).toLocaleString() + '</b><small>combined score</small></div>';
     profOv.body.appendChild(head);
+
+    if (pf.description) profOv.body.appendChild(Wren.el('p', 'wrProfileDesc', pf.description));
+
+    if (r.self && P) {
+      const editRow = Wren.el('div', 'wrRow');
+      const editBtn = Wren.el('button', 'wrBtn', 'Edit profile');
+      editBtn.type = 'button';
+      editRow.appendChild(editBtn);
+      profOv.body.appendChild(editRow);
+      editBtn.addEventListener('click', () => {
+        editRow.hidden = true;
+        const box = Wren.el('div', 'wrCard wrProfileEdit');
+        const label = Wren.el('p', 'wrMeta', 'Description · up to ' + P.maxDescription + ' characters');
+        const input = Wren.el('textarea', 'wrInput wrProfileInput');
+        input.maxLength = P.maxDescription;
+        input.rows = 2;
+        input.value = pf.customDescription || '';
+        input.placeholder = P.describe(r);
+        input.setAttribute('aria-label', 'Profile description');
+        let picked = pf.banner;
+        const swLabel = Wren.el('p', 'wrMeta', 'Banner');
+        const sw = Wren.el('div', 'wrBannerPick');
+        for (const item of P.banners()) {
+          const swatch = Wren.el('button', 'wrBannerSwatch' + (item.id === picked ? ' on' : ''));
+          swatch.type = 'button';
+          swatch.title = item.name;
+          swatch.setAttribute('aria-label', item.name + ' banner');
+          swatch.setAttribute('aria-pressed', item.id === picked ? 'true' : 'false');
+          swatch.style.background = item.style;
+          swatch.addEventListener('click', () => {
+            picked = item.id;
+            for (const el of sw.children) {
+              const on = el === swatch;
+              el.classList.toggle('on', on);
+              el.setAttribute('aria-pressed', on ? 'true' : 'false');
+            }
+          });
+          sw.appendChild(swatch);
+        }
+        const actions = Wren.el('div', 'wrRow');
+        const saveBtn = Wren.el('button', 'wrBtn wrPrimary', 'Save profile');
+        saveBtn.type = 'button';
+        const cancelBtn = Wren.el('button', 'wrBtn', 'Cancel');
+        cancelBtn.type = 'button';
+        cancelBtn.addEventListener('click', () => openProfile(r));
+        saveBtn.addEventListener('click', () => {
+          saveBtn.disabled = true;
+          P.save({ description: input.value, banner: picked });
+          P.sync().then((res) => {
+            Wren.toast(res && res.ok ? 'Profile saved and published.' : (res && res.error ? res.error : 'Profile saved on this device; reconnect to publish.'), 2.8);
+            openProfile(r);
+          }).catch(() => { saveBtn.disabled = false; openProfile(r); });
+        });
+        actions.append(saveBtn, cancelBtn);
+        box.append(label, input, swLabel, sw, actions);
+        profOv.body.appendChild(box);
+        input.focus();
+      });
+    }
 
     if (b) {
       const parts = Wren.el('div', 'wrBreakdown');
@@ -194,17 +294,20 @@
     if (s) {
       const grid = Wren.el('div', 'wrTiles wrTilesSmall');
       const m = (a, b2) => a + '/' + b2;
+      const bells = s.bells != null ? s.bells : s.levelsCleared;
+      const achTotal = s.achievementsTotal || null;
       for (const [label, value] of [
-        ['Bells', m(s.bells, 15)], ['Silver notes', m(s.notesFound, s.notesTotal)],
-        ['Best score', s.bestScore], ['Time Attack', m(s.taLevels, 15)],
-        ['Achievements', m(s.achievements, s.achievementsTotal)], ['Replays', s.replays]
+        ['Bells', m(bells || 0, 15)], ['Silver notes', m(s.notesFound || 0, s.notesTotal || 45)],
+        ['Best score', s.bestScore || 0], ['Time Attack', m(s.taLevels || 0, 15)],
+        ['Achievements', achTotal ? m(s.achievements || 0, achTotal) : (s.achievements || 0)], ['Replays', s.replays || 0],
+        ['Deaths', s.deaths || 0]
       ]) {
         const t = Wren.el('div', 'wrTile');
         t.innerHTML = '<span>' + label + '</span><b>' + value + '</b>';
         grid.appendChild(t);
       }
       profOv.body.appendChild(grid);
-      const reps = window.WrenReplay ? window.WrenReplay.all().slice(0, 3) : [];
+      const reps = r.self && window.WrenReplay ? window.WrenReplay.all().slice(0, 3) : [];
       if (reps.length) {
         profOv.body.appendChild(Wren.el('h3', 'wrSub', 'Recent replays'));
         for (const rep of reps) {
@@ -219,13 +322,36 @@
       profOv.body.appendChild(Wren.el('p', 'wrHelp', 'This keeper has not shared their full record with this device — only their leaderboard run is visible.'));
     }
 
+    const achList = P ? P.achievementsFor(r) : [];
+    if (achList.length) {
+      const got = achList.filter((a) => a.unlocked).length;
+      const shown = pf.knownAchievements ? got : (s && s.achievements != null ? s.achievements : got);
+      profOv.body.appendChild(Wren.el('h3', 'wrSub', 'Achievements · ' + shown + '/' + achList.length));
+      if (!pf.knownAchievements && s && s.achievements) {
+        profOv.body.appendChild(Wren.el('p', 'wrHelp', 'Their shared achievement list will appear after that keeper next syncs their profile.'));
+      }
+      const achGrid = Wren.el('div', 'wrAchGrid');
+      for (const a of achList) {
+        const card = Wren.el('div', 'wrAch' + (a.unlocked ? ' done' : ''));
+        card.innerHTML = '<div class="wrAchIcon">' + (a.unlocked ? '🏆' : '🔒') + '</div><div><b>' + Wren.esc(a.name) + '</b><p>' + Wren.esc(a.desc) + '</p><small>' + (a.unlocked ? 'Unlocked' : 'Locked') + '</small></div>';
+        achGrid.appendChild(card);
+      }
+      profOv.body.appendChild(achGrid);
+    }
+
     const row = Wren.el('div', 'wrRow wrFoot');
-    const back = Wren.el('button', 'wrBtn wrPrimary', 'Back to rankings');
+    const fromRankings = profileReturn === 'rankings';
+    const back = Wren.el('button', 'wrBtn wrPrimary', fromRankings ? 'Back to rankings' : 'Back');
     back.type = 'button';
-    back.addEventListener('click', () => { profOv.close(); ov.open(); });
+    back.addEventListener('click', () => { profOv.close(); if (fromRankings) ov.open(); });
     row.appendChild(back);
     profOv.body.appendChild(row);
     profOv.open();
+    if (r.self && P && typeof P.sync === 'function') P.sync().catch(() => {});
+  }
+
+  function openOwnProfile() {
+    return openProfile(selfRow(), 'title');
   }
 
   async function open() {
@@ -243,7 +369,7 @@
   Wren.on('taclear', () => { if (ov.root.classList.contains('show')) load(); });
 
   window.WrenRankings = {
-    open, scoreFor, breakdown, friends, openProfile, refresh: load,
+    open, openOwnProfile, scoreFor, breakdown, friends, openProfile, refresh: load,
     rows: () => rows.slice(),
     setFilter: (s, p) => { if (s) scope = s; if (p) period = p; return load(); }
   };

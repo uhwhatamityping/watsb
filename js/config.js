@@ -1,17 +1,17 @@
-/* Runtime configuration for the optional online services.
+/* Runtime configuration for SpacetimeDB (the game is online-only).
  *
- * Leave spacetimeUri empty to run fully offline (the default in this repo).
- * Point it at a SpacetimeDB instance to enable shared leaderboards and replay
- * sharing. See docs/SPACETIMEDB.md.
+ * The shipped build connects to Maincloud (`watsb`) and boots after the
+ * server-backed state hydrates. Leave spacetimeUri empty only for a local
+ * server-module test build. See docs/SPACETIMEDB.md.
  *
  * You can override at runtime with:
- *   ?spacetime=https://your-host&module=wren_silent_bells
+ *   ?spacetime=https://your-host&module=watsb
  */
 window.WREN_CONFIG = (function () {
   const q = new URLSearchParams(location.search);
   const base = {
-    spacetimeUri: '',
-    module: 'wren_silent_bells',
+    spacetimeUri: 'https://maincloud.spacetimedb.com',
+    module: 'watsb',
     token: '',
     requestTimeoutMs: 3500
   };

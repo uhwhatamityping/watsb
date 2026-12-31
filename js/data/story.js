@@ -21,6 +21,7 @@ const STORY = {
         "Lantern posts remember travellers. Touch one, and if you fall you'll wake up beside it.",
         "Scratched into the bark: \"The Hush came down from the north. From the Peaks.\""
       ],
+      lore: "Mossbell Meadow was named for the first bell ever cast here, whose bronze was cooled in the millpond and hung with moss.",
       outro: [
         ['hero', "Listen! The first meadow bell is ringing again!"],
         ['ondi', "One bell back, four more in the meadow. I'll fly ahead with the post."]
@@ -35,6 +36,7 @@ const STORY = {
         "A woodcutter's note: \"Bees guard the clearings. They bob, they don't chase. Time your hop.\"",
         "Ondi's scrawl: \"Light every lantern post you pass. Falling is less frightening that way.\""
       ],
+      lore: "Bramblewick's oaks were planted a bell's-length apart so the dawn chime could travel between them without fading.",
       outro: [
         ['hero', "Two bells! The woods are humming."],
         ['ondi', "The millponds are next. Don't fall in: my feathers are not built for rescues."]
@@ -50,6 +52,7 @@ const STORY = {
         "Painted on a mill wheel: \"The old ledges never budge. Land in the middle, not on the edge.\"",
         "A fisher's slate: \"The Hush crept through here at night, quiet as frost.\""
       ],
+      lore: "The mill at Millpond Steps ground the valley's grain by day and kept the bell-ropes waxed by night.",
       outro: [
         ['hero', "Third bell! I can hear the frogs again."],
         ['ondi', "Thistle Ridge next. The beetles there are even grumpier."]
@@ -65,6 +68,7 @@ const STORY = {
         "Carved post: \"Thorn patches don't move. Jump them, don't walk them.\"",
         "Ondi's scrawl: \"Belltower Hill is just past the ridge. The great bell waits there.\""
       ],
+      lore: "Shepherds once lit beacon thistles along the ridge to guide late travellers down to Belltower Hill.",
       outro: [
         ['hero', "Four bells! Only the great bell is left in the meadow."],
         ['ondi', "Up Belltower Hill, then. The red-caps will help you climb."]
@@ -79,6 +83,7 @@ const STORY = {
         "A worn plaque: \"The great bell of Mossbell. Cast in the first winter, rung every dawn since.\"",
         "Ondi's scrawl: \"Past the hill, the road runs south to the Saltglass Dunes.\""
       ],
+      lore: "The great bell of Mossbell has rung every dawn since the first winter, and it has never been rung in anger.",
       outro: [
         ['hero', "The great bell of Mossbell! The whole meadow is ringing!"],
         ['hush', "Enjoy your little song. The dunes are already mine."],
@@ -98,6 +103,7 @@ const STORY = {
         "A buried glass plaque: \"The bells were cast to wake the Hollows every dawn.\"",
         "Ondi's scrawl: \"Cinder wisps drift toward warmth, and your lantern counts as warmth.\""
       ],
+      lore: "Saltglass was a shallow sea before the sands came; the dunes still hold the shapes of old waves and old roads.",
       outro: [
         ['hero', "The first Saltglass bell is singing!"],
         ['hush', "Six bells. It changes nothing. The Peaks are mine."],
@@ -113,6 +119,7 @@ const STORY = {
         "Scorched sign: \"When a vent glows orange, it is about to blow.\"",
         "A glass shard with writing on it: \"Each bell was tuned to its own note. Together they sing the dawn song.\""
       ],
+      lore: "Cinder Flats was once the glassmakers' quarter, where sand was melted into bells, windows and lantern panes.",
       outro: [
         ['hero', "Seventh bell! The sand is shimmering with sound."],
         ['ondi', "Mirage Canyon next. Don't trust your eyes there, trust your feet."]
@@ -128,6 +135,7 @@ const STORY = {
         "Stone steps are cut into the canyon walls. Hop up them to the high road.",
         "Ondi's scrawl: \"Halfway through the dunes already. I'm telling everyone at the post office.\""
       ],
+      lore: "Travellers carved resting steps into Mirage Canyon so no keeper would have to trust a mirage for footing.",
       outro: [
         ['hero', "Eighth bell!"],
         ['ondi', "The Glasswind Spires are ahead. Hold on to your hood."]
@@ -142,6 +150,7 @@ const STORY = {
         "Etched in glass: \"Skinks turn at every edge. Jump when they turn away.\"",
         "A traveller's note: \"The Sunken Belfry lies past the spires, half buried in sand.\""
       ],
+      lore: "The Glasswind Spires hum a different note in every wind; the bellringers tuned their bells to match the spires.",
       outro: [
         ['hero', "Nine bells!"],
         ['hush', "You will never reach the Peaks, little lantern."],
@@ -157,6 +166,7 @@ const STORY = {
         "A half-buried door: \"This belfry was built when the dunes were still a sea.\"",
         "Ondi's scrawl: \"After this, north to Frostvane. Pack your warmest socks.\""
       ],
+      lore: "When the dunes swallowed the Sunken Belfry, the bellringers swore its bell would still be heard over the sand.",
       outro: [
         ['hero', "The great bell of Saltglass! Ten bells ringing!"],
         ['hush', "Come to the Peaks, then. My Warden is waiting."],
@@ -172,6 +182,7 @@ const STORY = {
         "On ice you slide farther than you think.",
         "A frozen letter in Ondi's handwriting: \"If you are reading this, I am very proud of you.\""
       ],
+      lore: "Frostvane Foothills were the summer pastures of the bellringers, who brought their lanterns up before the first snow.",
       outro: [
         ['hero', "The first Frostvane bell! It sounds like cracking ice."],
         ['ondi', "Four more to the castle. The gorge comes next."]
@@ -186,6 +197,7 @@ const STORY = {
         "Scratched in the ice: \"Frost walkers are slow, but their spikes are not. Land on their heads.\"",
         "A shepherd's sign: \"Bats sleep in the gorge by day and swoop at lanterns by night.\""
       ],
+      lore: "Icefall Gorge is said to have been carved by the first ringing of the Frostvane bells, splitting the glacier in two.",
       outro: [
         ['hero', "Twelve bells!"],
         ['ondi', "The Aurora Steps are next. Look up when you get there."]
@@ -201,6 +213,7 @@ const STORY = {
         "Carved stair: \"Ledges climb the cliff like a staircase. One hop at a time.\"",
         "An old bellringer's verse: \"Fifteen bells across three lands, one dawn song from all their hands.\""
       ],
+      lore: "The Aurora Steps were cut as a stair for the dawn song, each ledge placed to face the northern lights.",
       outro: [
         ['hero', "Thirteen bells!"],
         ['ondi', "Rimewind Pass is the last road before the castle."]
@@ -215,6 +228,7 @@ const STORY = {
         "A frozen banner: \"Frostvane Castle lies beyond. Turn back, travellers.\"",
         "Ondi's scrawl: \"Fourteen bells behind you soon. Then only the castle bell.\""
       ],
+      lore: "Rimewind Pass was the last toll road to Frostvane Castle, and its bell-post once charged travellers a single story.",
       outro: [
         ['hero', "Fourteen bells! Only the castle bell is left."],
         ['ondi', "Then on to Frostvane Castle. I'll be right behind you."]
@@ -237,6 +251,7 @@ const STORY = {
         ['hero', "Then I'll ring it loud enough for all fifteen."],
         ['ondi', "Jump on its iron helmet, {hero}! And leap over the fog waves when it lands!"]
       ],
+      lore: "Frostvane Castle was raised to guard the last bell; its Warden swore to keep it silent if the dawn ever failed.",
       outro: [
         ['hush', "...so loud... so bright..."],
         ['hero', "The fog is lifting. Ring, old bell!"]
@@ -252,6 +267,7 @@ const STORY = {
         "Warm air rises here. Step into the shimmer and let it lift you.",
         "Gale sprites blow careless travellers right off the edge. Keep your distance."
       ],
+      lore: "Cloudloft was the bellringers' sky sanctuary, where the final bell was tuned to the wind above the clouds.",
       outro: [
         ['hero', "The sky bell! It sounds like the whole sky is laughing."],
         ['ondi', "Now that's a letter worth delivering."]

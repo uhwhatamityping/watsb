@@ -1,46 +1,82 @@
-/* Offline-first persistence.
+/* Online server-backed state cache.
  *
- * The arcade normally stores saves for the game through postMessage. Standalone
- * (file:// or any plain static host) there is no parent frame, so this module
- * mirrors every save, purchase and score into localStorage and replays the saved
- * data back into the engine on boot. It also namespaces all v0.18.0 feature data
- * per save profile so two keepers never share timers or replays. */
+ * All durable feature state lives in SpacetimeDB (`player_kv` table and the
+ * domain tables). This module keeps an in-memory cache with the synchronous
+ * Store API feature modules expect, hydrated from the server before boot.
+ * Writes update the cache immediately and are sent to the authoritative
+ * server; there is no localStorage feature persistence or offline save.
+ * Only the guest identity/token/opt-out keys live in localStorage (net.js). */
 (function () {
   'use strict';
   const Wren = window.Wren;
-  const NS = 'watsb18:';
-  const hasLS = (() => {
-    try { localStorage.setItem(NS + 'probe', '1'); localStorage.removeItem(NS + 'probe'); return true; }
-    catch (e) { return false; }
-  })();
-  const mem = Object.create(null);
+  const rows = Object.create(null);
+  const pendingWrites = new Map();
+  const pendingDeletes = new Set();
+  let hydrated = false;
 
-  function rawGet(k) {
-    try { return hasLS ? localStorage.getItem(NS + k) : (mem[k] == null ? null : mem[k]); }
-    catch (e) { return mem[k] == null ? null : mem[k]; }
+  function reserved(key) {
+    return key === 'save' || key === 'save:meta' || key === 'save:sync' || key === 'net:friends' || key === 'net:queue';
   }
-  function rawSet(k, raw) {
-    mem[k] = raw;
-    try { if (hasLS) localStorage.setItem(NS + k, raw); return true; }
-    catch (e) { return false; }
+  function sendSet(key, raw) {
+    if (reserved(key)) return;
+    pendingDeletes.delete(key);
+    pendingWrites.set(key, raw);
+    try { if (window.WrenNet && typeof window.WrenNet.putState === 'function') window.WrenNet.putState(key, raw); } catch (e) { /* retried on next flush */ }
   }
-  function rawDel(k) {
-    try { if (hasLS) localStorage.removeItem(NS + k); } catch (e) { /* ignore */ }
-    delete mem[k];
+  function sendDel(key) {
+    if (reserved(key)) return;
+    pendingWrites.delete(key);
+    pendingDeletes.add(key);
+    try { if (window.WrenNet && typeof window.WrenNet.deleteState === 'function') window.WrenNet.deleteState(key); } catch (e) { /* retried on next flush */ }
   }
 
   const Store = window.WrenStore = {
-    available: hasLS,
+    available: true,
+    isHydrated() { return hydrated; },
+    hydrate(serverRows) {
+      for (const k of Object.keys(rows)) delete rows[k];
+      for (const k of Object.keys(serverRows || {})) {
+        const raw = serverRows[k];
+        if (typeof raw === 'string') rows[k] = raw;
+        else { try { rows[k] = JSON.stringify(raw); } catch (e) { /* skip */ } }
+      }
+      hydrated = true;
+      // Re-apply writes made during startup before hydration completed.
+      for (const [k, raw] of pendingWrites) {
+        rows[k] = raw;
+        try { if (window.WrenNet && window.WrenNet.putState) window.WrenNet.putState(k, raw); } catch (e) { /* ignore */ }
+      }
+      for (const k of pendingDeletes) {
+        delete rows[k];
+        try { if (window.WrenNet && window.WrenNet.deleteState) window.WrenNet.deleteState(k); } catch (e) { /* ignore */ }
+      }
+    },
+    pending() {
+      return { writes: pendingWrites, deletes: pendingDeletes };
+    },
+    takePending() {
+      const out = { writes: Array.from(pendingWrites.entries()), deletes: Array.from(pendingDeletes) };
+      return out;
+    },
+    ackWrite(key, raw) {
+      if (pendingWrites.get(key) === raw) pendingWrites.delete(key);
+    },
+    ackDelete(key) {
+      if (pendingDeletes.has(key)) pendingDeletes.delete(key);
+    },
     get(key, fallback) {
-      const raw = rawGet(key);
+      const raw = rows[key];
       if (raw == null) return fallback;
       try { const v = JSON.parse(raw); return v == null ? fallback : v; } catch (e) { return fallback; }
     },
     set(key, value) {
-      try { return rawSet(key, JSON.stringify(value)); } catch (e) { return false; }
+      let raw;
+      try { raw = JSON.stringify(value); } catch (e) { return false; }
+      rows[key] = raw;
+      sendSet(key, raw);
+      return true;
     },
-    del(key) { rawDel(key); },
-    /** Per-profile scoping: slot can change while the page is open. */
+    del(key) { delete rows[key]; sendDel(key); },
     slot() {
       try { const p = Wren.game() && Wren.game().progress(); return p && Number.isInteger(p.slot) ? p.slot : 0; }
       catch (e) { return 0; }
@@ -50,40 +86,35 @@
     sset(key, value) { return this.set(this.skey(key), value); },
     list(prefix) {
       const out = [];
-      const pre = NS + prefix;
-      try {
-        if (hasLS) {
-          for (let i = 0; i < localStorage.length; i++) {
-            const k = localStorage.key(i);
-            if (k && k.indexOf(pre) === 0) {
-              try { out.push({ key: k.slice(NS.length), value: JSON.parse(localStorage.getItem(k)) }); } catch (e) { /* skip */ }
-            }
-          }
-        }
-      } catch (e) { /* ignore */ }
-      for (const k of Object.keys(mem)) if (k.indexOf(prefix) === 0 && !out.some((o) => o.key === k)) {
-        try { out.push({ key: k, value: JSON.parse(mem[k]) }); } catch (e) { /* skip */ }
+      for (const k of Object.keys(rows)) {
+        if (prefix && k.indexOf(prefix) !== 0) continue;
+        try { out.push({ key: k, value: JSON.parse(rows[k]) }); } catch (e) { /* skip */ }
       }
       return out;
     },
-    /** Append with a cap, newest first. */
     push(key, value, cap) {
       const arr = this.get(key, []);
       arr.unshift(value);
       if (cap && arr.length > cap) arr.length = cap;
       this.set(key, arr);
       return arr;
-    }
+    },
+    standalone: true,
+    online: () => { try { return navigator.onLine !== false; } catch (e) { return true; } }
   };
 
-  // ---- mirror the engine's arcade relays into local storage ----------------
+  // Mirror the engine's arcade relays into the server-backed cache.
   const P = window.WhimcadePlatform;
   if (P && typeof P.post === 'function') {
     const origPost = P.post;
     P.post = function (type, fields) {
       try {
-        if (type === 'whimcade:save' && fields && fields.data) Store.set('save', fields.data);
-        else if (type === 'whimcade:purchase' && fields && fields.item) {
+        if (type === 'whimcade:save' && fields && fields.data) {
+          const updatedAt = Date.now();
+          Store.set('save', fields.data);
+          Store.set('save:meta', { updatedAt });
+          Wren.emit('save', { data: fields.data, updatedAt });
+        } else if (type === 'whimcade:purchase' && fields && fields.item) {
           const owned = Store.get('owned', []);
           if (owned.indexOf(fields.item) < 0) { owned.push(fields.item); Store.set('owned', owned); }
         } else if (type === 'whimcade:score' && fields && Number.isFinite(fields.score)) {
@@ -94,36 +125,6 @@
     };
   }
 
-  // ---- boot-time hydration (standalone only) -------------------------------
-  const standalone = (() => { try { return window.parent === window; } catch (e) { return true; } })();
-  function hydrate() {
-    if (!standalone || !Wren.ready()) return;
-    try {
-      const save = Store.get('save', null);
-      if (save) {
-        window.dispatchEvent(new MessageEvent('message', {
-          data: { type: 'whimcade:load', data: save },
-          source: window,
-          origin: location.origin || 'null'
-        }));
-      }
-      const owned = Store.get('owned', []);
-      if (owned.length) {
-        window.dispatchEvent(new MessageEvent('message', {
-          data: { type: 'whimcade:owned', items: owned, for_sale: [] },
-          source: window,
-          origin: location.origin || 'null'
-        }));
-      }
-    } catch (e) { console.warn('[wren storage] hydrate', e); }
-  }
-
-  // The engine registers its relays before this script runs; defer one turn so
-  // the boot sequence (and the intro) has finished wiring itself.
-  setTimeout(hydrate, 0);
   window.addEventListener('online', () => Wren.emit('connectivity', { online: true }));
   window.addEventListener('offline', () => Wren.emit('connectivity', { online: false }));
-
-  Store.standalone = standalone;
-  Store.online = () => { try { return navigator.onLine !== false; } catch (e) { return true; } };
 })();

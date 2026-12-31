@@ -1,6 +1,21 @@
 {
+  "$schema": "https://opencode.ai/config.json",
+  "compaction": {
+    "auto": true,
+    "keep": {
+      "tokens": 30000
+    },
+    "buffer": "3%"
+  },
   "mcp": {
     "servers": {
+      "spacetimedb": {
+        "type": "local",
+        "command": [
+          "/data/data/com.termux/files/home/.local/bin/spacetime",
+          "mcp"
+        ]
+      },
       "Todoist": {
         "type": "remote",
         "url": "https://ai.todoist.net/mcp"

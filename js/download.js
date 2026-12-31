@@ -10,8 +10,8 @@
  *      inline it into a clone of the live document.
  *
  * The result lands in window.__WSRC, which is the hook the engine already uses.
- * Everything is cached, resolved once, and fails quietly: without fetch (for
- * example a file:// page) the viewer simply shows the page source instead. */
+ * Everything is cached, resolved once, and fails quietly: when the fetch fails
+ * (for example on a file:// page) the viewer simply shows the page source. */
 (function () {
   'use strict';
 
@@ -36,9 +36,12 @@
 
   async function fromDist() {
     try {
+      // The built single file already contains every script and style; don't
+      // probe for dist/wren.html relative to itself (which 404s under /dist/).
+      if (document.querySelector('style[data-from]')) return null;
       const text = await fetchText('dist/wren.html');
       if (text && /<html[\s>]/i.test(text) && text.length > 20000) return text;
-    } catch (e) { /* not built, or offline */ }
+    } catch (e) { /* not built, or fetch unavailable */ }
     return null;
   }
 

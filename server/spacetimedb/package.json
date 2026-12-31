@@ -1,0 +1,17 @@
+{
+  "name": "wren-silent-bells-server",
+  "version": "0.18.0",
+  "private": true,
+  "description": "SpacetimeDB TypeScript module (records, leaderboards, saves, replays, stats and match contract) for Wren and the Silent Bells",
+  "license": "MIT",
+  "scripts": {
+    "build": "spacetime build -p .",
+    "publish": "spacetime publish watsb --server maincloud -p ."
+  },
+  "dependencies": {
+    "spacetimedb": "2.19.*"
+  },
+  "devDependencies": {
+    "typescript": "~5.6.2"
+  }
+}

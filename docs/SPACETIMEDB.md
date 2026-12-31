@@ -1,205 +1,95 @@
-# SpacetimeDB setup, auth and models
+# SpacetimeDB online backend
 
-The shared board, shared replays and friends are optional. The game is fully
-playable with no backend at all; this document is for operators who want a
-shared instance.
+Wren and the Silent Bells is online-only. The browser client connects to
+Maincloud at `https://maincloud.spacetimedb.com`, database `watsb`, and boots
+only after authenticating a guest identity and hydrating server state.
 
-Module source: [`server/spacetimedb/src/lib.rs`](../server/spacetimedb/src/lib.rs).
+## Server module
 
-## 1. Prerequisites
+Source: `server/spacetimedb/src/index.ts` (TypeScript, SpacetimeDB 2.19).
+Geometry for deterministic simulation is copied into
+`server/spacetimedb/src/levels-geo.ts` (16 levels: 15 campaign + `cloudloft`
+bonus; per-level Time Attack accepts levels 0–14).
 
-* Rust toolchain (stable) and `cargo`.
-* SpacetimeDB CLI (`spacetime`) 1.x, matching the `spacetimedb` crate version in
-  `server/spacetimedb/Cargo.toml`.
-* A running SpacetimeDB host (local or remote) and a database name, for example
-  `wren_silent_bells`.
+Tables:
 
-Install the CLI (check the current SpacetimeDB install page for your platform):
+- `player`, `player_save` — keeper identity and versioned v2 save envelope.
+- `ta_score`, `player_stats`, `world_totals`, `replay` — shared boards,
+  aggregate totals, replay archive.
+- `player_profile` — public keeper profiles (display name, short description,
+  generated banner id and unlocked achievement ids) written by `set_profile`.
+- `player_kv` — owner-scoped feature state (`stats`, achievements, shards,
+  Time Attack bests, replays, lore plaques, preferences, wardrobe relays).
+- `run_session` — authoritative fixed-step run sessions.
+- `friend`, `match_room` — friends and the reserved two-player match contract.
+- `rate_limit` — private write budget.
+
+### Identity and state
+
+1. `POST /v1/identity` creates an anonymous guest token/identity. Only the
+   token, identity, name, opt-out flag and keeper id are stored in
+   `localStorage` (`watsb18:*`). No feature data is persisted locally.
+2. `claim_player` / `register_player` bind the identity to a keeper id
+   (`^[A-Za-z0-9_-]{6,64}$`). Boot adopts the keeper already linked to that
+   identity.
+3. `WrenStore` is an in-memory cache hydrated before boot with
+   `SELECT key_name, value_json FROM player_kv WHERE player_id = ?`. Writes
+   update the cache and call `put_state` / `delete_state` (ownership checked,
+   key/size validated, `save*` and `net:*` reserved).
+4. `WrenSaveSync` pulls `player_save`, merges in memory with
+   `Wren.mergeSaves`, and submits with optimistic version checking
+   (`submit_save`). Conflicts pull and merge again. There is no localStorage
+   feature mirror or offline write queue; if the connection drops during a
+   session, edits stay in memory and retry after reconnect, while a reload
+   without a connection stops at the loading error screen.
+
+### Authoritative run sessions
+
+The client runs the deterministic 60 Hz fixed-step loop and records one input
+bitmask per tick (`left=1, right=2, jump=4, down=8`).
+
+- `start_run(run_id, player_id, player_name, mode, level, client_ts)` opens a
+  session for `story|ta|tafull|trial|endless|custom` (`tafull` level `-1`).
+- `submit_run(run_id, player_id, inputs_json, client_ts)` validates the input
+  log (1..432000 frames, JSON array of masks 0..15, size caps), replays the
+  fixed-step physics against `LEVEL_GEO`, and stores the derived completion,
+  time, score, deaths, shards, notes and hearts in `run_session`.
+- `run_session.status` becomes `completed` or `incomplete`; clients query the
+  row for the authoritative result. The server computes records from its own
+  simulation rather than trusting a client-reported result.
+- The simulation covers campaign movement, gravity, jump/coyote/buffer,
+  tile collision, spikes, respawns, pickups and the goal. Enemies, hazards,
+  bosses, water and special traversal are intentionally outside the baseline
+  server simulation.
+- Verification is informational today: the client emits `wren:runverified`
+  with the server result, but story progress and leaderboard submissions are
+  not yet gated on a verified run.
+
+### Other reducers
+
+- `submit_score`, `submit_replay`, `submit_stats` — validated shared rows.
+- Feature state is owner-scoped in `player_kv`; saves are in `player_save`.
+- `set_profile` — validated public profile metadata (description capped at
+  160 characters, one of eight code-generated banners, up to 128 achievement
+  ids); board queries attach it to shared rows.
+- `link_friend`, `unlink_friend`; `submit_match_action`, `finish_match`,
+  `leave_match`, `create_match`, `join_match` — friends and reserved match
+  contract.
+
+## Local development
 
 ```bash
-curl -sSf https://install.spacetimedb.com | sh
-spacetime --version
-```
+# type-check the server (TypeScript)
+npm run check:server
 
-## 2. Authentication
-
-SpacetimeDB identifies callers by an identity and issues tokens per module.
-
-```bash
-# Interactive login; stores credentials in ~/.config/spacetime
-spacetime login
-
-# Or use a token directly (CI, headless hosts)
-spacetime login --token "<token>"
-
-# Confirm who you are
-spacetime identity
-```
-
-For the browser client, put the issued token in one of:
-
-* `js/config.js` → `token` (not recommended for public builds), or
-* the URL query string: `?spacetime=https://host&module=wren_silent_bells&token=...`, or
-* `localStorage.setItem('watsb18:token', '<token>')` before loading the game.
-
-The adapter sends `Authorization: Bearer <token>` on every request. If you leave
-the token empty the server may still allow anonymous reads depending on the
-module's policies; the reducers in this module validate and rate-limit writes
-regardless.
-
-> **Security:** a browser token is public. Treat it as an anonymous client
-> credential, not a secret. The module clamps every input; it does not trust the
-> client to self-report honest times. For competitive boards add server-side
-> replay verification before trusting scores.
-
-## 3. Build and publish
-
-```bash
+# publish (Termux glibc runner setup)
 cd server/spacetimedb
-cargo build --release                 # optional local check
-
-spacetime publish wren_silent_bells --project-path .
-# Local host:
-spacetime publish wren_silent_bells --project-path . --server http://127.0.0.1:3000
-
-# After schema changes:
-spacetime publish wren_silent_bells --project-path . --clear-database
+export GLIBC=/data/data/com.termux/files/usr/glibc
+export SPACETIMEDB_SCHEMA_EXTRACTOR=/data/data/com.termux/files/usr/tmp/opencode/spacetime-cli/spacetimedb-standalone
+glibc-runner /data/data/com.termux/files/usr/tmp/opencode/spacetime-cli/spacetimedb-cli \
+  publish watsb --server maincloud -p . --yes
 ```
 
-Generate typed client bindings if you want them (the web game uses the HTTP
-API directly, so this is optional):
-
-```bash
-spacetime generate --lang typescript --out-dir ../../dist/bindings --project-path .
-```
-
-## 4. Models
-
-### `player`
-
-| Column | Type | Notes |
-| --- | --- | --- |
-| `player_id` | `String` (PK) | random id generated and kept by the browser |
-| `name` | `String` | display name, trimmed to 24 chars |
-| `created_at` | `u64` | server time, ms |
-| `updated_at` | `u64` | server time, ms |
-| `friends` | `Vec<String>` | symmetric friend ids |
-
-### `ta_score`
-
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | `u64` (PK, auto-inc) | |
-| `player_id` | `String` | indexed |
-| `player_name` | `String` | snapshot at submission |
-| `mode` | `String` | `ta`, `tafull`, `combined` |
-| `level` | `i32` | `-1` for full-game/combined |
-| `time_ms` | `u64` | 1 ms … 24 h |
-| `score` | `u64` | 0 … 10,000,000 |
-| `deaths` | `u32` | |
-| `client_ts` | `u64` | client clock, clamped to server time |
-| `created_at` | `u64` | server clock, indexed for period filters |
-
-One row per `(player_id, mode, level)`. A submission only replaces the row if it
-is better (higher score, or equal score in less time).
-
-### `replay`
-
-| Column | Type | Notes |
-| --- | --- | --- |
-| `replay_id` | `String` (PK) | generated by the client, idempotent |
-| `player_id` | `String` | indexed |
-| `player_name` | `String` | |
-| `level` | `i32` | indexed |
-| `mode` | `String` | recording mode |
-| `time_ms` | `u64` | |
-| `score` | `u64` | |
-| `frames` | `String` | compact JSON frame array, ≤ 1.5 MB |
-| `client_ts`, `created_at` | `u64` | |
-
-### `friend`
-
-Directed link rows (`player_id`, `friend_id`, `created_at`). `link_friend` writes
-both directions and is idempotent.
-
-### `rate_limit`
-
-Per-player write budget: 40 writes per rolling minute.
-
-## 5. Reducers
-
-All reducer arguments are sent as a **JSON array** to
-`POST /v1/database/<db>/call/<reducer>`.
-
-| Reducer | Arguments |
-| --- | --- |
-| `register_player` | `player_id, name` |
-| `submit_score` | `player_id, player_name, mode, level, time_ms, score, deaths, client_ts` |
-| `submit_replay` | `replay_id, player_id, player_name, level, mode, time_ms, score, frames, client_ts` |
-| `link_friend` | `player_id, friend_id` |
-| `unlink_friend` | `player_id, friend_id` |
-
-Validation rules:
-
-* ids: 6–64 chars of `[A-Za-z0-9_-]`;
-* names: control characters stripped, trimmed, ≤ 24 chars;
-* time: 1 ms … 24 h; score ≤ 10,000,000; level ∈ `[-1, 64]`;
-* replay frames ≤ 1.5 MB and `replay_id` re-submission is a no-op;
-* 40 writes per player per minute.
-
-## 6. Read queries used by the game
-
-The browser uses the SQL endpoint. The adapter (`js/features/net.js`) tries
-`POST /sql` with a text body, then `GET /sql?query=`, then `POST /sql` with a JSON
-body, so it works across SpacetimeDB revisions.
-
-Global board:
-
-```sql
-SELECT player_id, player_name, mode, level, time_ms, score, deaths, client_ts
-FROM ta_score
-ORDER BY score DESC
-LIMIT 100
-```
-
-Friends board (ids are validated client-side before interpolation):
-
-```sql
-SELECT player_id, player_name, mode, level, time_ms, score, deaths, client_ts
-FROM ta_score
-WHERE player_id IN ('...','...') AND client_ts >= 1700000000000
-ORDER BY score DESC
-LIMIT 100
-```
-
-One replay:
-
-```sql
-SELECT replay_id, player_name, level, mode, time_ms, frames
-FROM replay
-WHERE replay_id = 'rep-...'
-```
-
-## 7. Connecting the game
-
-`js/config.js` defaults to no endpoint (offline). Override at runtime:
-
-```
-index.html?spacetime=https://db.example.com&module=wren_silent_bells&token=...
-```
-
-or edit `base.spacetimeUri` in `js/config.js` for a self-hosted deployment.
-
-The game shows its mode in **Rankings → connection pill** and in the
-**Connection** panel: `Local`, `Online`, or `Offline · N queued`. Queued writes
-flush on `online`, on opening the panel, and when the board refreshes.
-
-## 8. Migrations and evolution
-
-* Additive schema changes publish normally.
-* Renaming or removing columns needs `--clear-database` (destructive) or a
-  SpacetimeDB migration.
-* Keep reducer argument order/semantics stable; the browser contract lives in
-  `js/features/net.js` (`call(...)` arrays).
-* If you upgrade the `spacetimedb` crate major version, re-check the table/index
-  attribute syntax in `src/lib.rs` (the documented syntax targets 1.x).
+Never commit tokens; tokens stay in `~/.config/spacetime/cli.toml` or the
+anonymous localStorage identity. The client defaults can be overridden with
+`?spacetime=...&module=...` for a test deployment.

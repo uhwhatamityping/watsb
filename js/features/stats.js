@@ -16,9 +16,17 @@
     firstSeen: Date.now(), lastPlayed: 0, sessions: 0
   });
   const data = () => Object.assign(defaults(), Store.sget(KEY, null) || {});
-  let saveTimer = 0, dirty = false, lastTick = 0;
+  let saveTimer = 0, dirty = false, lastTick = 0, liveSec = 0, lastFlush = 0;
 
-  function save() { Store.sset(KEY, data()); dirty = false; }
+  function save() {
+    const d = data();
+    d.playSec = Math.max(0, (d.playSec || 0) + liveSec);
+    liveSec = 0;
+    d.lastPlayed = Date.now();
+    Store.sset(KEY, d);
+    dirty = false;
+    lastFlush = Date.now();
+  }
   function queueSave() {
     dirty = true;
     if (!saveTimer) saveTimer = setTimeout(() => { saveTimer = 0; if (dirty) save(); }, 2500);
@@ -30,6 +38,7 @@
     else d[name] = Math.max(0, (d[name] || 0) + (Number(n) || 0));
     d.lastPlayed = Date.now();
     Store.sset(KEY, d);
+    if (name === 'deaths') Wren.emit('stats:changed', collect());
   }
 
   function recordLevel(detail) {
@@ -49,6 +58,18 @@
     if (detail.stomps != null) d.stompsBest = Object.assign(d.stompsBest || {}, { [i]: Math.max((d.stompsBest || {})[i] || 0, detail.stomps | 0) });
     Store.sset(KEY, d);
     Wren.emit('stats:changed', collect());
+    publishSoon();
+  }
+
+  // Publish the (monotonic) aggregate record to a configured shared board.
+  let publishTimer = 0;
+  function publishSoon() {
+    if (!window.WrenNet || !window.WrenNet.configured) return;
+    if (publishTimer) clearTimeout(publishTimer);
+    publishTimer = setTimeout(() => {
+      publishTimer = 0;
+      try { window.WrenNet.submitStats(collect()).catch(() => {}); } catch (e) { /* offline */ }
+    }, 1500);
   }
 
   // Sum of per-level maxima (progress-safe).
@@ -78,7 +99,7 @@
       bells: levelsCleared, notesFound, notesTotal,
       shardsFound: sumMax(d.shardBest), shardsTotal: Math.max(sumMax(d.shardTotal), sumMax(d.shardBest)),
       bestScore: (p && p.best) || 0, worlds, worldNames,
-      playSec: Math.round(d.playSec || 0), deaths: d.deaths || 0, runs: d.runs || 0,
+      playSec: Math.round((d.playSec || 0) + liveSec), deaths: d.deaths || 0, runs: d.runs || 0,
       stomps: sumMax(d.stompsBest || {}), replays, achievements: ach, achievementsTotal: achTotal,
       taLevels: Object.keys(ta).filter((k) => k !== 'full').length,
       taFullBest: ta.full ? ta.full.time : null, taRuns,
@@ -102,17 +123,25 @@
     let s = null;
     try { s = Wren.game() && Wren.game().sample(); } catch (e) { s = null; }
     if (s && (s.state === 'play' || s.state === 'ring' || s.state === 'road' || s.state === 'dying')) {
-      const d = data();
-      d.playSec = (d.playSec || 0) + dt;
-      d.lastPlayed = Date.now();
+      liveSec += dt;
       dirty = true;
-      if ((d.playSec | 0) % 10 === 0) queueSave();
+      if (!lastFlush || now - lastFlush > 5000) { save(); lastFlush = now; }
     }
   }
 
   // ---- screen --------------------------------------------------------------
   const ov = Wren.makeOverlay('wrStatsOv', 'Global Statistics');
-  let body = null;
+  let body = null, shared = null, sharedLoading = false, sharedError = '';
+
+  async function loadShared() {
+    if (!window.WrenNet || !window.WrenNet.configured) { shared = null; sharedError = ''; return; }
+    sharedLoading = true; sharedError = '';
+    if (body && ov.root.classList.contains('show')) render();
+    try { shared = await window.WrenNet.globalStats(); }
+    catch (e) { shared = null; sharedError = 'Could not read the shared totals.'; }
+    sharedLoading = false;
+    if (body && ov.root.classList.contains('show')) render();
+  }
 
   function tile(label, value, sub) {
     const t = Wren.el('div', 'wrTile');
@@ -126,7 +155,7 @@
     body.innerHTML = '';
     const head = Wren.el('div', 'wrStatsHero');
     head.innerHTML = '<div><div class="wrEyebrow">LANTERN-KEEPER RECORD</div><h3>' + s.completion + '% of the road walked</h3>' +
-      '<p class="wrHelp">Profile ' + (s.slot + 1) + ' · ' + s.levelsCleared + '/' + s.levelsTotal + ' bells · ' + s.notesFound + '/' + s.notesTotal + ' silver notes</p></div>' +
+      '<p class="wrHelp">Profile ' + (s.slot + 1) + ' · ' + s.levelsCleared + '/' + s.levelsTotal + ' bells · ' + s.notesFound + '/' + s.notesTotal + ' silver notes · ' + s.deaths + ' total deaths</p></div>' +
       '<div class="wrScoreBig"><b>' + s.rankScore + '</b><small>ranking score</small></div>';
     const bar = Wren.el('div', 'wrProgress'); bar.innerHTML = '<i style="width:' + s.completion + '%"></i>';
     head.appendChild(bar);
@@ -140,7 +169,7 @@
       tile('Best score', s.bestScore),
       tile('Worlds visited', s.worlds + '/4'),
       tile('Time played', fmtDuration(s.playSec)),
-      tile('Deaths', s.deaths),
+      tile('Total deaths', s.deaths),
       tile('Enemies stomped', s.stomps),
       tile('Replays saved', s.replays),
       tile('Achievements', s.achievements + '/' + s.achievementsTotal),
@@ -149,18 +178,66 @@
     );
     body.appendChild(grid);
 
+    if (window.WrenNet && window.WrenNet.configured) {
+      const sharedHead = Wren.el('div', 'wrRow wrBetween wrSub');
+      sharedHead.appendChild(Wren.el('h3', 'wrSub', 'Shared totals · SpacetimeDB'));
+      const refresh = Wren.el('button', 'wrBtn', 'Refresh');
+      refresh.type = 'button';
+      refresh.disabled = sharedLoading;
+      refresh.addEventListener('click', () => { loadShared(); });
+      sharedHead.appendChild(refresh);
+      body.appendChild(sharedHead);
+      if (sharedLoading) {
+        body.appendChild(Wren.el('div', 'wrEmpty', 'Loading shared totals…'));
+      } else if (shared) {
+        const avg = shared.fullGamePlayers && shared.avgCompletionMs
+          ? fmtDuration(Math.round(shared.avgCompletionMs / 1000)) : '—';
+        const clears = shared.fullGamePlayers || 0;
+        const sg = Wren.el('div', 'wrTiles');
+        sg.append(
+          tile('Total players', shared.players),
+          tile('Levels completed', shared.levelsCleared),
+          tile('Total playtime', fmtDuration(shared.playSec)),
+          tile('Achievements unlocked', shared.achievements),
+          tile('Average completion', avg, clears + (clears === 1 ? ' full-game clear' : ' full-game clears')),
+          tile('Collectibles found', shared.collectiblesFound, shared.notesFound + ' notes · ' + shared.shardsFound + ' shards'),
+          tile('Best score', shared.bestScore),
+          tile('Replays shared', shared.replays),
+          tile('Deaths', shared.deaths)
+        );
+        body.appendChild(sg);
+        body.appendChild(Wren.el('p', 'wrMeta', 'Aggregated by SpacetimeDB from published keeper records · ' + Wren.fmtAgo(shared.updatedAt)));
+      } else {
+        body.appendChild(Wren.el('p', 'wrHelp', sharedError || 'No shared totals yet. Publish a record or finish a run to start the aggregate.'));
+      }
+    }
+
     const foot = Wren.el('div', 'wrRow wrBetween wrFoot');
     const net = Wren.el('span', 'wrMeta');
-    net.textContent = s.online.mode === 'remote' ? 'Online · connected to SpacetimeDB' : s.online.mode === 'offline' ? 'Offline · queued for later' : 'Offline-first · stored on this device';
+    net.textContent = s.online.mode === 'remote' ? 'Online · record linked' : 'SpacetimeDB is unreachable — reconnect and refresh to submit records.';
     const reset = Wren.el('button', 'wrBtn wrDanger', 'Reset statistics');
     reset.type = 'button';
     reset.addEventListener('click', () => {
       if (reset.dataset.armed !== '1') { reset.dataset.armed = '1'; reset.textContent = 'Tap again to reset'; return; }
       Store.sset(KEY, defaults());
+      liveSec = 0; lastFlush = 0;
       render();
       Wren.toast('Statistics reset for this profile.', 2);
     });
-    foot.append(net, reset);
+    foot.append(net);
+    if (window.WrenNet && window.WrenNet.configured) {
+      const publish = Wren.el('button', 'wrBtn', 'Publish record');
+      publish.type = 'button';
+      publish.addEventListener('click', async () => {
+        publish.disabled = true;
+        const res = await window.WrenNet.submitStats(collect());
+        publish.disabled = false;
+        if (res && res.ok) Wren.toast('Record published to the shared board.', 2.5);
+        else Wren.toast(res && res.error ? res.error : 'Could not publish this record. Reconnect and try again.', 3);
+      });
+      foot.appendChild(publish);
+    }
+    foot.appendChild(reset);
     body.appendChild(foot);
   }
 
@@ -170,17 +247,18 @@
     return h ? h + 'h ' + m + 'm' : m ? m + 'm ' + s + 's' : s + 's';
   }
 
-  function open() { render(); ov.open(); }
+  function open() { render(); ov.open(); publishSoon(); loadShared(); }
 
   ov.onClose(() => ov.close());
   body = ov.body;
   Wren.on('storyclear', recordLevel);
-  Wren.on('death', () => track('deaths', 1));
+  Wren.on('taclear', () => { Wren.emit('stats:changed', collect()); publishSoon(); });
+  Wren.on('death', () => { track('deaths', 1); publishSoon(); });
   Wren.on('stats:changed', () => { if (ov.root.classList.contains('show')) render(); });
 
   window.WrenStats = {
-    collect, track, open, recordLevel,
-    reset() { Store.sset(KEY, defaults()); render(); },
+    collect, track, open, recordLevel, publish: () => window.WrenNet ? window.WrenNet.submitStats(collect()) : Promise.resolve({ ok: false }),
+    reset() { Store.sset(KEY, defaults()); liveSec = 0; lastFlush = 0; render(); },
     fmtDuration
   };
 

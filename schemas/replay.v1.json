@@ -1,0 +1,179 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://wren.local/schemas/replay.v1.json",
+  "title": "Wren replay record",
+  "description": "The local replay shape and the payload accepted by submit_replay.",
+  "type": "object",
+  "required": [
+    "v",
+    "id",
+    "mode",
+    "level",
+    "frames"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{6,64}$"
+    },
+    "ts": {
+      "type": "number",
+      "minimum": 0
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "story",
+        "ta",
+        "tafull",
+        "trial",
+        "endless",
+        "custom"
+      ]
+    },
+    "level": {
+      "type": "integer",
+      "minimum": -1,
+      "maximum": 64
+    },
+    "author": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{6,64}$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 64
+        }
+      }
+    },
+    "frames": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "array",
+        "minItems": 6,
+        "maxItems": 7,
+        "items": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": [
+              "object",
+              "array",
+              "null"
+            ]
+          }
+        ],
+        "additionalItems": false
+      }
+    },
+    "score": {
+      "type": "number",
+      "minimum": 0
+    },
+    "time": {
+      "type": "number",
+      "minimum": 0
+    },
+    "shards": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "notes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "deaths": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "stomps": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "public": {
+      "type": "boolean"
+    },
+    "shardMask": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "enum": [
+          0,
+          1
+        ]
+      }
+    },
+    "heartMask": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "enum": [
+          0,
+          1
+        ]
+      }
+    },
+    "noteMask": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "enum": [
+          0,
+          1
+        ]
+      }
+    },
+    "picks": {
+      "type": "array",
+      "maxItems": 600,
+      "items": {
+        "type": "array",
+        "minItems": 3,
+        "maxItems": 3,
+        "items": [
+          {
+            "type": "number",
+            "minimum": 0
+          },
+          {
+            "type": "integer",
+            "enum": [
+              0,
+              1,
+              2
+            ]
+          },
+          {
+            "type": "integer",
+            "minimum": 0
+          }
+        ]
+      }
+    }
+  }
+}

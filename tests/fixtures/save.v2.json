@@ -1,0 +1,83 @@
+{
+  "v": 2,
+  "slot": 0,
+  "profiles": [
+    {
+      "v": 1,
+      "lay": 2,
+      "unlocked": 3,
+      "bonusCleared": false,
+      "notes": [
+        1,
+        2,
+        3,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "best": 4200,
+      "cleared": [
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "skin": "wren",
+      "look": {
+        "cloak": "",
+        "lantern": "",
+        "hat": "",
+        "boots": "",
+        "trail": ""
+      },
+      "trials": {
+        "0": {
+          "t": 41.75,
+          "g": "AAAA"
+        }
+      },
+      "custom": [],
+      "hs": {
+        "best": 4200,
+        "runs": []
+      },
+      "song": "",
+      "bpm": 120,
+      "msz": [
+        16,
+        8
+      ],
+      "inf": 0,
+      "bell": "b2"
+    },
+    null,
+    null
+  ],
+  "opts": {
+    "shake": true,
+    "breadcrumbs": true,
+    "lang": "en"
+  }
+}

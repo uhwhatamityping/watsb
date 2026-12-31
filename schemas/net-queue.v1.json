@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://wren.local/schemas/net-queue.v1.json",
+  "title": "Wren offline write queue",
+  "description": "Stored under `net:queue`; replayed when the shared host is reachable again.",
+  "type": "array",
+  "maxItems": 100,
+  "items": {
+    "type": "object",
+    "required": ["id", "kind", "payload", "at"],
+    "additionalProperties": true,
+    "properties": {
+      "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{6,64}$" },
+      "kind": { "type": "string", "enum": ["score", "replay", "stats"] },
+      "payload": { "type": "object" },
+      "at": { "type": "number", "minimum": 0 }
+    }
+  }
+}

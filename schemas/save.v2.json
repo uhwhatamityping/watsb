@@ -1,0 +1,172 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://wren.local/schemas/save.v2.json",
+  "title": "Wren and the Silent Bells save envelope",
+  "description": "The v:2 envelope posted to the arcade: three profiles plus display options.",
+  "type": "object",
+  "required": [
+    "v",
+    "slot",
+    "profiles"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "v": {
+      "const": 2
+    },
+    "slot": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2
+    },
+    "profiles": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/profile"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "opts": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "shake": {
+          "type": "boolean"
+        },
+        "breadcrumbs": {
+          "type": "boolean"
+        },
+        "lang": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 8
+        }
+      }
+    }
+  },
+  "definitions": {
+    "profile": {
+      "type": "object",
+      "required": [
+        "v"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "v": {
+          "const": 1
+        },
+        "lay": {
+          "type": "integer",
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "unlocked": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bonusCleared": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 7
+          }
+        },
+        "best": {
+          "type": "number",
+          "minimum": 0
+        },
+        "cleared": {
+          "type": "array",
+          "items": {
+            "type": "boolean"
+          }
+        },
+        "skin": {
+          "type": "string",
+          "enum": [
+            "wren",
+            "sable"
+          ]
+        },
+        "look": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "trials": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "t",
+              "g"
+            ],
+            "additionalProperties": true,
+            "properties": {
+              "t": {
+                "type": "number",
+                "minimum": 0
+              },
+              "g": {
+                "type": "string",
+                "maxLength": 40000
+              }
+            }
+          }
+        },
+        "custom": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "type": "object"
+          }
+        },
+        "hs": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "song": {
+          "type": "string"
+        },
+        "bpm": {
+          "type": "number",
+          "minimum": 0
+        },
+        "msz": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "inf": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bell": {
+          "type": "string",
+          "pattern": "^(?:b(?:[0-9]|1[0-5])|w[0-3])?$"
+        }
+      }
+    }
+  }
+}

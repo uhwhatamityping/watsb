@@ -73,7 +73,7 @@ function genBuild(wi, seed, tier) {
     const len = 150 + Math.round(tier * 45), gmax = 2 + Math.round(tier * 2.2);
     let x = 0, h = 4, notes = 0, lit = 0, hearts = 0, last = '';
     const run = (n, ice) => { A.g(n, h, !!ice && wi === 2); x += n; };
-    const setH = (d) => { h = clamp(h + d, 2, 9); };
+    const setH = (d) => { h = Math.max(2, Math.min(9, h + d)); };
     const W = [['gap', 3], ['step', 2], ['plats', 2], ['enemy', 3], ['spikes', 1 + tier * 2], ['stones', 1], ['flyer', tier * 2.5]];
     if (wi >= 1) W.push(['vents', 2], ['stair', 1]);
     if (wi >= 2) W.push(['icicles', 2], ['ice', 2]);
